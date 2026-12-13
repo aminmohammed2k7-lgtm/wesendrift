@@ -1,10 +1,36 @@
 # WesenDrift (ወሰን)
 
-Offline INR drift triage and lab-recheck priority for Ethiopian rheumatic heart disease, mechanical valve, and valvular atrial fibrillation clinics.
+**https://wesendrift.vercel.app/**
 
-WesenDrift is decision support and education. It is not a medical device and not a dosing tool. It never recommends a warfarin dose. A checked red-flag symptom bypasses the model and asks for urgent hospital care.
+Offline bilingual INR drift triage for Ethiopian rheumatic heart and valve clinics. It ranks the next lab recheck. It does not choose a warfarin dose.
 
-The live app runs entirely in the browser. Chart data stays in IndexedDB on the device. There is no model server and no API key.
+## Judge quick start
+
+1. Open [https://wesendrift.vercel.app/](https://wesendrift.vercel.app/).
+2. Load "Valve + rifampicin + gomen", then "Valve, opposing drugs, 68-day gap", then "Bleeding red flag".
+3. Open Evidence. The numbers on that page are the table below, copied from [public/models/evidence-v1.json](public/models/evidence-v1.json).
+
+## Held-out metrics
+
+These figures are the committed training run, not a planning target.
+
+| Check | Result |
+| --- | --- |
+| Simulator mean Rosendaal TTR | 0.316 |
+| Directional low AUROC | 0.880 |
+| Directional high AUROC | 0.896 |
+| Fused out-of-range AUROC | 0.711 |
+| Small MLP on the same label | 0.742 (beats the fused score) |
+| Logistic regression out-of-range | 0.645 |
+| Direct gradient-boosted out-of-range | 0.695 |
+| Shuffled-label null | 0.533 |
+| Conformal coverage (target 90 percent) | 0.895 |
+| TreeSHAP additivity error | 1.33e-15 |
+| Model A clinical-only AUROC | 0.748 |
+| Model A with dose (not deployed) | 1.0 |
+| eICU demo out-of-range AUROC | 0.434 |
+
+A small neural net beats the fused out-of-range score. Triage still uses the two directional models. Age 60 or older and gaps longer than 45 days are weaker slices in the fairness table.
 
 ## What you can try
 
@@ -27,31 +53,17 @@ Switch language with EN / አማርኛ. The what-if panel changes missed doses, 
 
 ## Models
 
+WesenDrift is decision support and education. It is not a medical device and not a dosing tool. It never recommends a warfarin dose. A checked red-flag symptom bypasses the model and asks for urgent hospital care.
+
+The live app runs entirely in the browser. Chart data stays in IndexedDB on the device. There is no model server and no API key.
+
 Two models, no large language model.
 
 Model B is two gradient-boosted trees (clot / low INR, and bleed / high INR) trained only on a mechanistic simulator of 2,000 synthetic patients. Probabilities are Inductive Venn-ABERS intervals. A 3-class split conformal set (alpha 0.10) is attached. Explanations are exact path-dependent TreeSHAP in TypeScript. The weekly dose is a context feature for drift, not an output.
 
 Model A is a sensitivity badge trained on the real IWPC cohort using clinical features only (age, sex, weight, height, valve indication, amiodarone, enzyme inducer). The label is a stable weekly dose at or below 21 mg. A second model that includes the dose reaches AUROC 1.0 because that task is circular. It is reported as a leakage ceiling and is not deployed.
 
-The PhysioNet eICU Collaborative Research Database Demo v2.0.1 is a stress test only. It is US intensive care, not Ethiopian outpatient care, and the out-of-range discrimination there is poor. That result is shown, not hidden.
-
-Held-out numbers live in [public/models/evidence-v1.json](public/models/evidence-v1.json). Do not quote a planning memo in place of that file. On the committed run:
-
-| Check | Result |
-| --- | --- |
-| Simulator mean Rosendaal TTR | 0.316 |
-| Directional low AUROC | 0.880 |
-| Directional high AUROC | 0.896 |
-| Fused out-of-range AUROC | 0.711 |
-| Small MLP on the same label | 0.742 (beats the fused score) |
-| Shuffled-label null | 0.533 |
-| Conformal coverage (target 90 percent) | 0.895 |
-| TreeSHAP additivity error | 1.33e-15 |
-| Model A clinical-only AUROC | 0.748 |
-| Model A with dose (not deployed) | 1.0 |
-| eICU demo out-of-range AUROC | 0.434 |
-
-A small neural net beats the fused out-of-range score. Triage still uses the two directional models. Age 60 or older and gaps longer than 45 days are weaker slices in the fairness table.
+The PhysioNet eICU Collaborative Research Database Demo v2.0.1 is a stress test only. It is US intensive care, not Ethiopian outpatient care, and the out-of-range discrimination there is poor. That result is shown, not hidden. The held-out table at the top of this file is copied from [public/models/evidence-v1.json](public/models/evidence-v1.json). Do not quote a planning memo in its place.
 
 ## Retrain
 

@@ -6,8 +6,9 @@
  */
 
 import { z } from "zod";
-import { CONNECTOR_TOKEN_READY_EVENT } from "./app-data/types";
 import { resolveParentEmbedderOrigin } from "./preview-embedder-origin";
+
+const CONNECTOR_TOKEN_READY_EVENT = "grok:connector-token-ready";
 
 export {
   isGrokEmbedderOrigin,
@@ -198,7 +199,7 @@ export function installPreviewHostBridge(
   const onHistory = (data: unknown) => {
     const parsed = HistorySchema.safeParse(data);
     if (!parsed.success) return;
-    // Do not history.go(-1) off the first entry — that leaves the preview.
+    // Do not history.go(-1) off the first entry - that leaves the preview.
     if (parsed.data.delta === -1 && isAtHistoryRoot()) return;
     // Location sync comes from the popstate listener once history settles.
     window.history.go(parsed.data.delta);

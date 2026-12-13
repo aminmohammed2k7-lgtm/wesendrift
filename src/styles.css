@@ -22,6 +22,10 @@
   --card: #fffaf3;
 }
 
+html {
+  overflow-x: clip;
+}
+
 html,
 body {
   background:
@@ -152,6 +156,7 @@ small,
   background: var(--card);
   border-radius: 999px;
   padding: 6px 12px;
+  max-width: 100%;
 }
 
 .pill-on {
@@ -206,7 +211,7 @@ small,
 }
 
 .kpi-row span {
-  opacity: 0.8;
+  color: #e7f3f0;
   font-size: 0.8rem;
 }
 
@@ -271,6 +276,8 @@ select {
   border-radius: 10px;
   padding: 8px 10px;
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .check {
@@ -485,8 +492,26 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
+.lang button:hover,
+.tabs button:hover,
+.case:hover,
+.log-head button:hover,
+.row-actions button:hover {
+  border-color: var(--teal);
+}
+
+button:disabled,
+.case:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .table-wrap {
   overflow-x: auto;
+}
+
+.table-wrap table {
+  min-width: 520px;
 }
 
 table {
@@ -562,6 +587,25 @@ td {
 
   .case {
     max-width: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .wd {
+    padding: 12px 10px 48px;
+  }
+
+  .brand-name {
+    font-size: 1.35rem;
+  }
+
+  .inr-list li {
+    flex-wrap: wrap;
+  }
+
+  .safety,
+  .panel {
+    overflow-wrap: anywhere;
   }
 }
 

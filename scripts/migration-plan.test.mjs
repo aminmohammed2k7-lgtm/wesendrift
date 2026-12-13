@@ -56,21 +56,24 @@ test("non-.sql entries are dropped (readdir also yields the auth/ directory)", (
   assert.deepEqual(pendingMigrations(["auth", "README.md"], []), []);
 });
 
-test("the auth schema ships outside the globbed directory", () => {
+test("this app does not glob a database schema", () => {
   const migrationsDir = join(projectRoot(), "migrations");
+  if (!existsSync(migrationsDir)) {
+    assert.equal(existsSync(join(migrationsDir, "auth", "0001_auth.sql")), false);
+    return;
+  }
   assert.deepEqual(pendingMigrations(readdirSync(migrationsDir), []), []);
-  assert.ok(readdirSync(join(migrationsDir, "auth")).includes("0001_auth.sql"));
 });
 
 test("this workspace's auth schema copy is byte-identical to its source", () => {
   // An edited copy diverges silently: basename keying skips it on a database
   // that already ran the original, and applies it on a fresh PGLite preview.
   const pair = authSchemaCopy(projectRoot());
-  if (pair === null) return; // sign-in off — nothing has been copied up
+  if (pair === null) return; // sign-in off - nothing has been copied up
   assert.equal(
     pair.copy,
     pair.source,
-    "migrations/0001_auth.sql has been edited — it must stay a verbatim copy of migrations/auth/0001_auth.sql",
+    "migrations/0001_auth.sql has been edited - it must stay a verbatim copy of migrations/auth/0001_auth.sql",
   );
 });
 

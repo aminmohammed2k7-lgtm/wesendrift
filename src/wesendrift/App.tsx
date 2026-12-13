@@ -88,6 +88,12 @@ function num(value: number | null | undefined, digits = 3): string {
   return value.toFixed(digits);
 }
 
+function rangeText(lo: number, hi: number): string {
+  const a = num(lo, 2);
+  const b = num(hi, 2);
+  return a === b ? a : `${a} to ${b}`;
+}
+
 function addDays(iso: string, days: number): string {
   const [y, m, d] = iso.split("-").map(Number);
   const dt = new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1));
@@ -236,10 +242,10 @@ export function WesenApp() {
           <p className="pill">{t.offline}</p>
           <p className="pill pill-warn">{t.nonDosing}</p>
           <div className="lang" role="group" aria-label="Language">
-            <button type="button" className={lang === "en" ? "on" : ""} onClick={() => setLang("en")}>
+            <button type="button" className={lang === "en" ? "on" : ""} aria-pressed={lang === "en"} onClick={() => setLang("en")}>
               EN
             </button>
-            <button type="button" className={lang === "am" ? "on" : ""} onClick={() => setLang("am")}>
+            <button type="button" className={lang === "am" ? "on" : ""} aria-pressed={lang === "am"} onClick={() => setLang("am")}>
               አማርኛ
             </button>
           </div>
@@ -272,7 +278,13 @@ export function WesenApp() {
         <h2>{t.cases}</h2>
         <div className="case-row">
           {demoCases.map((item) => (
-            <button key={item.id} type="button" className={activeCase === item.id ? "case on" : "case"} onClick={() => applyCase(item)}>
+            <button
+              key={item.id}
+              type="button"
+              className={activeCase === item.id ? "case on" : "case"}
+              aria-pressed={activeCase === item.id}
+              onClick={() => applyCase(item)}
+            >
               <strong>{lang === "am" ? item.am : item.en}</strong>
             </button>
           ))}
@@ -591,7 +603,7 @@ function ResultView({
         <strong>{result.heightened ? t.heightened : t.standard}</strong>
         <span>
           {" "}
-          {pct(result.sensitivityP)} ({num(result.sensitivityP0, 2)} to {num(result.sensitivityP1, 2)})
+          {pct(result.sensitivityP)} ({rangeText(result.sensitivityP0, result.sensitivityP1)})
         </span>
       </p>
       {!compact ? <p className="muted">{t.sensitivityNote}</p> : null}
@@ -619,7 +631,7 @@ function Meter({ title, p, p0, p1, tone, interval }: { title: string; p: number;
         <span className="markpoint" style={{ left: `${p * 100}%` }} />
       </div>
       <p className="muted">
-        {interval} {num(p0, 2)} to {num(p1, 2)}
+        {interval} {rangeText(p0, p1)}
       </p>
     </article>
   );

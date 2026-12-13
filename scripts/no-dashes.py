@@ -1,51 +1,65 @@
-"""Fail if project-authored files contain em dashes or en dashes."""
+"""Fail if any tracked text file contains an em dash or an en dash."""
 
+from __future__ import annotations
+
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ROOTS = [
-    ROOT / "src" / "wesendrift",
-    ROOT / "src" / "ml",
-    ROOT / "ml",
-    ROOT / "shared",
-    ROOT / "tests",
-    ROOT / "public" / "models",
-    ROOT / ".github",
-]
-FILES = [
-    ROOT / "README.md",
-    ROOT / "MODEL_CARD.md",
-    ROOT / "DATA_CARD.md",
-    ROOT / "NOTICE",
-    ROOT / "LICENSE",
-]
-SKIP = {"__pycache__", "data"}
 BAD = ("\u2014", "\u2013")
+TEXT_SUFFIXES = {
+    "",
+    ".css",
+    ".html",
+    ".js",
+    ".json",
+    ".md",
+    ".mjs",
+    ".mts",
+    ".py",
+    ".sql",
+    ".svg",
+    ".ts",
+    ".tsx",
+    ".txt",
+    ".yml",
+    ".yaml",
+}
+SKIP_NAMES = {"LICENSE"}
+
+
+def tracked_files() -> list[Path]:
+    listed = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
+    paths: list[Path] = []
+    for raw in listed.split(b"\0"):
+        if not raw:
+            continue
+        path = ROOT / raw.decode()
+        if path.suffix.lower() not in TEXT_SUFFIXES and path.name not in SKIP_NAMES:
+            continue
+        if path.name in SKIP_NAMES or path.suffix.lower() in TEXT_SUFFIXES:
+            paths.append(path)
+    return paths
 
 
 def main() -> None:
     hits: list[str] = []
-    paths = list(FILES)
-    for root in ROOTS:
-        if not root.exists():
+    scanned = 0
+    for path in tracked_files():
+        if not path.is_file():
             continue
-        for path in root.rglob("*"):
-            if not path.is_file() or any(part in SKIP for part in path.parts):
-                continue
-            if path.suffix.lower() not in {".py", ".ts", ".tsx", ".md", ".json", ".yml", ".css", ".txt", ""}:
-                continue
-            paths.append(path)
-    for path in paths:
-        if not path.exists() or not path.is_file():
-            continue
+        scanned += 1
         text = path.read_text(encoding="utf-8", errors="replace")
         for needle in BAD:
             if needle in text:
                 hits.append(f"{path.relative_to(ROOT)} contains U+{ord(needle):04X}")
                 break
     if hits:
-        raise SystemExit("dash scan failed:\n" + "\n".join(hits))
-    print(f"dash scan ok ({len(paths)} files)")
+        print("dash scan failed:", file=sys.stderr)
+        print("\n".join(hits), file=sys.stderr)
+        raise SystemExit(1)
+    print(f"dash scan ok ({scanned} tracked text files)")
 
 
 if __name__ == "__main__":

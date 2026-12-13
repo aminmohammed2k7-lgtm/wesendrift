@@ -1,7 +1,7 @@
 /**
  * Deployed-app (Nitro) half of the platform PWA chrome. Auto-registered as
- * global h3 middleware because vite.config.ts sets `serverDir: "./server"` —
- * without that option Nitro v3 never scans this directory.
+ * global h3 middleware because vite.config.ts sets `serverDir: "./server"`.
+ * Without that option Nitro v3 never scans this directory.
  *
  * - `?install=1&platform=ios` on a document path → the Home Screen tutorial,
  *   bundled into the server build via `?raw` (the public/ directory is CDN

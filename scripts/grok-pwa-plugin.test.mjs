@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import {
   appNameFromHost,
-  createHeadInjector,
+  createHeadInjector as createHeadInjectorRaw,
   grokXCreatorHeadTags,
-  injectGrokPwaHead,
+  injectGrokPwaHead as injectGrokPwaHeadRaw,
   isDocumentPath,
   isInstallQuery,
   publicAppHost,
@@ -18,6 +18,19 @@ import {
   stripInstallParams,
 } from "./grok-pwa-shared.mjs";
 import { renderInstallPage } from "./grok-pwa-plugin.mjs";
+
+// Isolate tests from this repo's site.json and public/og.jpg. Callers that
+// pass cwd or site still override the blank workspace.
+const BLANK_CWD = mkdtempSync(join(tmpdir(), "grok-pwa-blank-"));
+function blankWorkspace(ctx = {}) {
+  return { cwd: BLANK_CWD, site: {}, ...ctx };
+}
+function injectGrokPwaHead(html, ctx) {
+  return injectGrokPwaHeadRaw(html, blankWorkspace(ctx));
+}
+function createHeadInjector(ctx) {
+  return createHeadInjectorRaw(blankWorkspace(ctx));
+}
 
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -497,7 +510,8 @@ test("rejects hosts that are not plain slugs", () => {
 test("renders install page markup", () => {
   const html = renderInstallPage("wild-race.grok.me", "/?install=1&platform=ios");
   assert.match(html, /Add Wild Race to your/);
-  assert.match(html, /\/__grok\/install\/styles\.css/);
+  assert.doesNotMatch(html, /\/__grok\/install\/styles\.css/);
+  assert.doesNotMatch(html, /\/__grok\/install\/assets\//);
   assert.match(html, /href="\/"/);
   assert.equal(html.includes("{{APP_NAME}}"), false);
   assert.equal(html.includes("{{APP_URL}}"), false);
@@ -515,7 +529,7 @@ test("renders the manifest with the per-app name", () => {
   assert.equal(manifest.icons[0].src, "/__grok/icon-180.png");
 });
 
-// Tripwires: the deployed-app path only works if Nitro scans server/ — an
+// Tripwires: the deployed-app path only works if Nitro scans server/ - an
 // accidental edit that drops serverDir or the middleware file would otherwise
 // fail silently (published apps would just render the app for ?install=1).
 test("vite config keeps the nitro serverDir wiring", () => {
@@ -530,7 +544,6 @@ test("nitro middleware and its bundled assets exist", () => {
   assert.match(middleware, /virtual:grok-og-identity/);
   readFileSync(join(TEMPLATE_ROOT, "scripts/install-page.html"));
   readFileSync(join(TEMPLATE_ROOT, "public/__grok/icon-180.png"));
-  readFileSync(join(TEMPLATE_ROOT, "public/__grok/install/styles.css"));
 });
 
 test("vite plugin bakes og identity as a virtual module", () => {

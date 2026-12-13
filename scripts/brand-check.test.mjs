@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -183,7 +183,7 @@ test("siteDeclaresOgTypeGame reads the site contract", () => {
 test("a fresh og-pending marker silences the whole gate view", () => {
   const root = makeWorkspace({ siteJson: UTILITY_SITE, pendingAgeMs: 1000 });
   // Every caller reports this array as a count, so an in-flight card has to
-  // leave nothing behind — a note would print as "brand: 1 warning(s)".
+  // leave nothing behind - a note would print as "brand: 1 warning(s)".
   assert.deepEqual(computeBrandWarnings({ hasCanvas: true, workspaceRoot: root }), []);
   assert.deepEqual(computeBrandWarnings({ hasCanvas: false, workspaceRoot: root }), []);
 });
@@ -269,7 +269,7 @@ test("cli: a bad argument fails with JSON on stderr", () => {
   assert.equal(JSON.parse(run.stderr).ok, false);
 });
 
-test("cli: a non-game with no card fails too — the pass exists to produce one", () => {
+test("cli: a non-game with no card fails too - the pass exists to produce one", () => {
   const root = makeWorkspace({ siteJson: UTILITY_SITE });
   const run = runCheck(root);
   assert.equal(run.status, 1, run.stdout + run.stderr);
@@ -304,11 +304,15 @@ test("cli: a non-game with a compliant card passes", () => {
 // --- the prompts are the only enforcement here, so pin them to the code ---
 
 const readDoc = (rel) => readFileSync(join(TEMPLATE_ROOT, rel), "utf8");
+const skillDoc = join(TEMPLATE_ROOT, ".grok/skills/og/SKILL.md");
+const hasSkill = existsSync(skillDoc);
 
 test("SKILL.md and AGENTS.md name the marker path and bound this script uses", () => {
   // Prose wraps, so the minute count may straddle a line break.
   const bound = new RegExp(`${OG_PENDING_MAX_AGE_MS / 60_000}\\s+minutes`);
-  for (const rel of [".grok/skills/og/SKILL.md", "AGENTS.md"]) {
+  const docs = ["AGENTS.md"];
+  if (hasSkill) docs.unshift(".grok/skills/og/SKILL.md");
+  for (const rel of docs) {
     const doc = readDoc(rel);
     assert.ok(doc.includes(`/workspace/${OG_PENDING_REL_PATH}`), `${rel}: marker path`);
     assert.ok(bound.test(doc), `${rel}: staleness bound`);
@@ -319,24 +323,26 @@ test("SKILL.md and AGENTS.md name the marker path and bound this script uses", (
 // of AGENTS.md instead would make every unrelated `wait_tasks` mention a future
 // feature adds to it this test's business.
 const PROHIBITION_SECTIONS = [
-  {
-    rel: ".grok/skills/og/SKILL.md",
-    label: '§ "Brand-asset pass"',
-    from: "## Brand-asset pass:",
-    until: /\n## /,
-  },
+  hasSkill
+    ? {
+        rel: ".grok/skills/og/SKILL.md",
+        label: 'section "Brand-asset pass"',
+        from: "## Brand-asset pass:",
+        until: /\n## /,
+      }
+    : null,
   {
     rel: "AGENTS.md",
     label: "execution loop step 6",
     from: "6. **Brand-asset pass",
     until: /\n7\. /,
   },
-];
+].filter(Boolean);
 
 function prohibitionSection({ rel, label, from, until }) {
   const doc = readDoc(rel);
   const start = doc.indexOf(from);
-  assert.notEqual(start, -1, `${rel}: ${label} moved — no "${from.trim()}"`);
+  assert.notEqual(start, -1, `${rel}: ${label} moved - no "${from.trim()}"`);
   const rest = doc.slice(start + from.length);
   const end = rest.search(until);
   // Markdown emphasis and prose wrapping both sit between the two words.
@@ -362,7 +368,10 @@ test("the sections that own the brand-task prohibition never affirm a wait", () 
   }
 });
 
-test("SKILL.md tells the pass to self-check with the flag this CLI accepts", () => {
+test(
+  "SKILL.md tells the pass to self-check with the flag this CLI accepts",
+  { skip: hasSkill ? false : "og skill is not shipped in this repository" },
+  () => {
   const skill = readDoc(".grok/skills/og/SKILL.md");
   const invocations = skill.match(/node scripts\/brand-check\.mjs[^\n`]*/g) ?? [];
   assert.ok(invocations.length > 0);

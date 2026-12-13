@@ -228,6 +228,13 @@ test("amharic covers the four tabs and the same keys as english", () => {
     assert.notEqual(copy.am[key], copy.en[key]);
   }
   assert.deepEqual(Object.keys(copy.en).sort(), Object.keys(copy.am).sort());
+  assert.match(copy.en.nullFurther, /further label permutations/);
+  assert.equal(copy.en.atCut, "at");
+  assert.notEqual(copy.am.atCut, copy.en.atCut);
+  assert.notEqual(copy.am.fairTitle, copy.en.fairTitle);
+  assert.match(copy.am.fairTitle, /[\u1200-\u137F]/);
+  assert.match(copy.am.nullTail, /0\.50/);
+  assert.equal(copy.en.modelBOnly, "Model B is trained only on the mechanistic simulator.");
 });
 
 test("empty and out of range chart fields do not become zeros", () => {

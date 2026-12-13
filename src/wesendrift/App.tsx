@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatEthiopian } from "./calendar.ts";
 import { demoCases, RED_FLAGS, type DemoCase } from "./cases.ts";
 import {
@@ -174,7 +174,9 @@ function RuleCard({ t, codes, alert }: { t: Copy; codes: RuleCode[]; alert: bool
 
 function TtrBlock({ t, lang, report }: { t: Copy; lang: Lang; report: ReturnType<typeof ttrReport> }) {
   const span =
-    report.firstDate && report.lastDate ? `${dualDate(report.firstDate, lang)} to ${dualDate(report.lastDate, lang)}` : "";
+    report.firstDate && report.lastDate
+      ? `${dualDate(report.firstDate, lang)} ${t.rangeJoin} ${dualDate(report.lastDate, lang)}`
+      : "";
   const pctText = report.ttr === null ? "" : `${(report.ttr * 100).toFixed(0)}%`;
   return (
     <div className="ttr-block">
@@ -222,6 +224,10 @@ export function WesenApp() {
   const [whatHerbal, setWhatHerbal] = useState(demoCases[0].input.herbal);
   const [whatDays, setWhatDays] = useState(42);
   const t = copy[lang];
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  const userEdited = useRef(false);
+  const announceSave = useRef(false);
 
   useEffect(() => {
     document.documentElement.lang = lang === "am" ? "am" : "en";
@@ -268,7 +274,7 @@ export function WesenApp() {
     let cancelled = false;
     loadChart()
       .then((saved) => {
-        if (cancelled) return;
+        if (cancelled || userEdited.current) return;
         if (saved && Array.isArray(saved.inrs) && saved.inrs.length > 0) {
           setChart(saved);
           setActiveCase("saved");
@@ -296,13 +302,19 @@ export function WesenApp() {
   useEffect(() => {
     if (!hydrated) return;
     const id = window.setTimeout(() => {
-      saveChart(chart).then(() => {
-        setNote(t.saved);
-        setNoteBad(false);
-      }).catch(() => undefined);
+      saveChart(chart)
+        .then(() => {
+          if (!announceSave.current) {
+            announceSave.current = true;
+            return;
+          }
+          setNote(copy[langRef.current].saved);
+          setNoteBad(false);
+        })
+        .catch(() => undefined);
     }, 400);
     return () => window.clearTimeout(id);
-  }, [chart, hydrated, t.saved]);
+  }, [chart, hydrated]);
 
   const messages = useMemo(
     () => ({
@@ -336,7 +348,17 @@ export function WesenApp() {
     return next.inrs.length ? infer(bundle, next) : null;
   }, [bundle, scored, whatDays, whatHerbal, whatMissed, whatVitk]);
 
+  function touch() {
+    userEdited.current = true;
+  }
+
+  function editRaw(update: (current: FormRaw) => FormRaw) {
+    touch();
+    setRaw(update);
+  }
+
   function applyCase(item: DemoCase) {
+    touch();
     setChart(item.input);
     setRaw(rawFromChart(item.input));
     setActiveCase(item.id);
@@ -353,6 +375,7 @@ export function WesenApp() {
   }
 
   function patch(partial: Partial<ChartInput>) {
+    touch();
     setActiveCase("custom");
     setChart((current) => ({ ...current, ...partial }));
   }
@@ -368,7 +391,7 @@ export function WesenApp() {
 
   return (
     <div className={`wd ${lang === "am" ? "wd-am" : ""}`}>
-      <a className="skip" href="#chart">
+      <a className="skip" href="#main">
         {t.skip}
       </a>
       <header className="top">
@@ -376,7 +399,16 @@ export function WesenApp() {
           <span className="mark" aria-hidden="true" />
           <div>
             <p className="brand-name">
-              {t.brand} <span className="brand-am" lang="am">{t.brandMark}</span>
+              {t.brand}{" "}
+              {lang === "am" ? (
+                <span className="brand-am" lang="en">
+                  WesenDrift
+                </span>
+              ) : (
+                <span className="brand-am" lang="am">
+                  {t.brandMark}
+                </span>
+              )}
             </p>
             <p className="tag">{t.tagline}</p>
           </div>
@@ -384,7 +416,7 @@ export function WesenApp() {
         <div className="top-actions">
           <p className={`pill ${online ? "pill-on" : "pill-off"}`}>{online ? t.online : t.offlineNow}</p>
           <p className="pill pill-warn">{t.nonDosing}</p>
-          <div className="lang" role="group" aria-label="Language">
+          <div className="lang" role="group" aria-label={t.langGroup}>
             <button type="button" lang="en" className={lang === "en" ? "on" : ""} aria-pressed={lang === "en"} aria-label="English" onClick={() => setLang("en")}>
               EN
             </button>
@@ -453,7 +485,7 @@ export function WesenApp() {
         )}
       </div>
 
-      <nav className="tabs" role="tablist" aria-label="Sections">
+      <nav className="tabs" role="tablist" aria-label={t.sections}>
         {(["chart", "whatif", "evidence", "book"] as const).map((id, index, ids) => (
           <button
             key={id}
@@ -484,7 +516,7 @@ export function WesenApp() {
         ))}
       </nav>
 
-      <main>
+      <main id="main" tabIndex={-1}>
       {tab === "chart" ? (
         <div className="layout" id="chart" role="tabpanel" aria-labelledby="tab-chart" tabIndex={-1}>
           <section className="panel result">
@@ -527,7 +559,7 @@ export function WesenApp() {
                   value={raw.age}
                   aria-invalid={assessed.errors.age ? true : undefined}
                   aria-describedby={assessed.errors.age ? "err-age" : undefined}
-                  onChange={(e) => setRaw((current) => ({ ...current, age: e.target.value }))}
+                  onChange={(e) => editRaw((current) => ({ ...current, age: e.target.value }))}
                 />
                 {assessed.errors.age ? <small id="err-age" className="field-err">{assessed.errors.age}</small> : null}
               </label>
@@ -549,7 +581,7 @@ export function WesenApp() {
                   value={raw.weightKg}
                   aria-invalid={assessed.errors.weightKg ? true : undefined}
                   aria-describedby={assessed.errors.weightKg ? "err-weight" : undefined}
-                  onChange={(e) => setRaw((current) => ({ ...current, weightKg: e.target.value }))}
+                  onChange={(e) => editRaw((current) => ({ ...current, weightKg: e.target.value }))}
                 />
                 {assessed.errors.weightKg ? <small id="err-weight" className="field-err">{assessed.errors.weightKg}</small> : null}
               </label>
@@ -562,7 +594,7 @@ export function WesenApp() {
                   value={raw.heightCm}
                   aria-invalid={assessed.errors.heightCm ? true : undefined}
                   aria-describedby={assessed.errors.heightCm ? "err-height" : undefined}
-                  onChange={(e) => setRaw((current) => ({ ...current, heightCm: e.target.value }))}
+                  onChange={(e) => editRaw((current) => ({ ...current, heightCm: e.target.value }))}
                 />
                 {assessed.errors.heightCm ? <small id="err-height" className="field-err">{assessed.errors.heightCm}</small> : null}
               </label>
@@ -575,7 +607,7 @@ export function WesenApp() {
                   value={raw.monthsOnWarfarin}
                   aria-invalid={assessed.errors.monthsOnWarfarin ? true : undefined}
                   aria-describedby={assessed.errors.monthsOnWarfarin ? "err-months" : undefined}
-                  onChange={(e) => setRaw((current) => ({ ...current, monthsOnWarfarin: e.target.value }))}
+                  onChange={(e) => editRaw((current) => ({ ...current, monthsOnWarfarin: e.target.value }))}
                 />
                 {assessed.errors.monthsOnWarfarin ? <small id="err-months" className="field-err">{assessed.errors.monthsOnWarfarin}</small> : null}
               </label>
@@ -588,7 +620,7 @@ export function WesenApp() {
                   value={raw.comorbidityCount}
                   aria-invalid={assessed.errors.comorbidityCount ? true : undefined}
                   aria-describedby={assessed.errors.comorbidityCount ? "err-comorbid" : undefined}
-                  onChange={(e) => setRaw((current) => ({ ...current, comorbidityCount: e.target.value }))}
+                  onChange={(e) => editRaw((current) => ({ ...current, comorbidityCount: e.target.value }))}
                 />
                 {assessed.errors.comorbidityCount ? <small id="err-comorbid" className="field-err">{assessed.errors.comorbidityCount}</small> : null}
               </label>
@@ -615,7 +647,7 @@ export function WesenApp() {
                 value={raw.weeklyDoseMg}
                 aria-invalid={assessed.errors.weeklyDoseMg ? true : undefined}
                 aria-describedby={assessed.errors.weeklyDoseMg ? "err-dose" : undefined}
-                onChange={(e) => setRaw((current) => ({ ...current, weeklyDoseMg: e.target.value }))}
+                onChange={(e) => editRaw((current) => ({ ...current, weeklyDoseMg: e.target.value }))}
               />
               <small>{t.doseHint}</small>
               {assessed.errors.weeklyDoseMg ? <small id="err-dose" className="field-err">{assessed.errors.weeklyDoseMg}</small> : null}
@@ -627,7 +659,7 @@ export function WesenApp() {
                 value={raw.asOf}
                 aria-invalid={assessed.errors.asOf ? true : undefined}
                 aria-describedby={assessed.errors.asOf ? "err-asof" : undefined}
-                onChange={(e) => setRaw((current) => ({ ...current, asOf: e.target.value }))}
+                onChange={(e) => editRaw((current) => ({ ...current, asOf: e.target.value }))}
               />
               {assessed.errors.asOf ? <small id="err-asof" className="field-err">{assessed.errors.asOf}</small> : null}
               <span className="eth-date">{validDateLabel(raw.asOf, lang)}</span>
@@ -637,12 +669,12 @@ export function WesenApp() {
               <h3>{t.inrLog}</h3>
               <button
                 type="button"
-                onClick={() => setRaw((current) => ({ ...current, inrs: [...current.inrs, { date: current.asOf || chart.asOf, inr: "2.5" }] }))}
+                onClick={() => editRaw((current) => ({ ...current, inrs: [...current.inrs, { date: current.asOf || chart.asOf, inr: "2.5" }] }))}
               >
                 {t.addInr}
               </button>
             </div>
-            <Sparkline points={scored?.inrs ?? []} low={band.low} high={band.high} />
+            <Sparkline points={scored?.inrs ?? []} low={band.low} high={band.high} t={t} />
             {raw.inrs.length === 0 ? <p className="empty-inr" role="status">{t.emptyInr}</p> : null}
             <ul className="inr-list">
               {raw.inrs.map((point, index) => (
@@ -656,7 +688,7 @@ export function WesenApp() {
                       aria-describedby={assessed.errors.inrs?.[index]?.date ? `err-date-${index}` : undefined}
                       onChange={(e) => {
                         const inrs = raw.inrs.map((row, i) => (i === index ? { ...row, date: e.target.value } : row));
-                        setRaw((current) => ({ ...current, inrs }));
+                        editRaw((current) => ({ ...current, inrs }));
                       }}
                     />
                     {assessed.errors.inrs?.[index]?.date ? (
@@ -676,7 +708,7 @@ export function WesenApp() {
                       aria-describedby={assessed.errors.inrs?.[index]?.inr ? `err-inr-${index}` : undefined}
                       onChange={(e) => {
                         const inrs = raw.inrs.map((row, i) => (i === index ? { ...row, inr: e.target.value } : row));
-                        setRaw((current) => ({ ...current, inrs }));
+                        editRaw((current) => ({ ...current, inrs }));
                       }}
                     />
                     {assessed.errors.inrs?.[index]?.inr ? (
@@ -686,8 +718,8 @@ export function WesenApp() {
                   <button
                     type="button"
                     className="remove-inr"
-                    aria-label={`${t.remove} INR ${point.inr} from ${point.date}`}
-                    onClick={() => setRaw((current) => ({ ...current, inrs: current.inrs.filter((_, i) => i !== index) }))}
+                    aria-label={`${t.remove} INR ${point.inr} (${point.date})`}
+                    onClick={() => editRaw((current) => ({ ...current, inrs: current.inrs.filter((_, i) => i !== index) }))}
                   >
                     {t.remove}
                   </button>
@@ -714,7 +746,7 @@ export function WesenApp() {
                 value={raw.missedDoses7d}
                 aria-invalid={assessed.errors.missedDoses7d ? true : undefined}
                 aria-describedby={assessed.errors.missedDoses7d ? "err-missed" : undefined}
-                onChange={(e) => setRaw((current) => ({ ...current, missedDoses7d: e.target.value }))}
+                onChange={(e) => editRaw((current) => ({ ...current, missedDoses7d: e.target.value }))}
               />
               {assessed.errors.missedDoses7d ? <small id="err-missed" className="field-err">{assessed.errors.missedDoses7d}</small> : null}
             </label>
@@ -794,7 +826,7 @@ export function WesenApp() {
 
       {tab === "evidence" ? (
         <div id="panel-evidence" role="tabpanel" aria-labelledby="tab-evidence" tabIndex={-1}>
-          <EvidencePanel t={t} evidence={evidence} failed={loadFailed} onRetry={() => setLoadTick((tick) => tick + 1)} />
+          <EvidencePanel t={t} lang={lang} evidence={evidence} failed={loadFailed} onRetry={() => setLoadTick((tick) => tick + 1)} />
         </div>
       ) : null}
       {tab === "book" ? (
@@ -813,6 +845,7 @@ export function WesenApp() {
           onImport={(text) => {
             try {
               const next = parseImport(text);
+              touch();
               setChart(next);
               setRaw(rawFromChart(next));
               setActiveCase("custom");
@@ -839,7 +872,7 @@ function Check({ label, checked, onChange }: { label: string; checked: boolean; 
   );
 }
 
-function Sparkline({ points, low, high }: { points: ChartInput["inrs"]; low: number; high: number }) {
+function Sparkline({ points, low, high, t }: { points: ChartInput["inrs"]; low: number; high: number; t: Copy }) {
   const series = [...points].filter((p) => p.date && Number.isFinite(p.inr) && p.inr > 0 && p.inr <= 15).sort((a, b) => a.date.localeCompare(b.date));
   if (series.length === 0) return null;
   const w = 320;
@@ -851,7 +884,7 @@ function Sparkline({ points, low, high }: { points: ChartInput["inrs"]; low: num
   const d = series.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.inr).toFixed(1)}`).join(" ");
   const yLow = y(low);
   const yHigh = y(high);
-  const summary = `INR sparkline, ${series.length} points: ${series.map((p) => `${p.date} INR ${p.inr}`).join("; ")}. Target ${low} to ${high}.`;
+  const summary = `${t.sparkLead} ${series.length} ${t.sparkPoints} ${series.map((p) => `${p.date} INR ${p.inr}`).join("; ")}. ${t.targetLegend} ${low} ${t.rangeJoin} ${high}.`;
   return (
     <svg className="spark" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={summary}>
       <title>{summary}</title>
@@ -919,8 +952,8 @@ function LimitNotes({
         <li>
           {high?.sensitivityAt060 != null ? (
             <>
-              {t.limitBleedLead} {pct(high.sensitivityAt060)} at 0.60
-              {high.sensitivityAt025 != null ? `, ${pct(high.sensitivityAt025)} at 0.25` : ""}. {t.limitBleedTail}
+              {t.limitBleedLead} {pct(high.sensitivityAt060)} {t.atCut} 0.60
+              {high.sensitivityAt025 != null ? `, ${pct(high.sensitivityAt025)} ${t.atCut} 0.25` : ""}. {t.limitBleedTail}
             </>
           ) : (
             t.limitBleedPlain
@@ -957,6 +990,7 @@ function ResultView({
         <p>{text.body}</p>
       </div>
       <LimitNotes t={t} age={age} days={result.daysSinceLast} priority={result.priority} evidence={evidence} />
+      {result.priority === "emergency" ? <p className="uncertain">{t.metersNotDecision}</p> : null}
       <div className="meters">
         <Meter title={t.clot} p={result.pLow} p0={result.p0Low} p1={result.p1Low} tone="clot" interval={t.interval} join={t.rangeJoin} />
         <Meter title={t.bleed} p={result.pHigh} p0={result.p0High} p1={result.p1High} tone="bleed" interval={t.interval} join={t.rangeJoin} />
@@ -1051,13 +1085,48 @@ function LoadingPanel({
   );
 }
 
+function modelRowLabel(name: string, t: Copy): string {
+  if (name === "directional low") return t.rowLow;
+  if (name === "directional high") return t.rowHigh;
+  if (name === "fused out of range") return t.rowOor;
+  if (name === "naive heuristic") return t.rowNaive;
+  if (name === "logistic regression") return t.rowLogit;
+  if (name === "direct gradient boosting") return t.rowDirect;
+  if (name === "mlp 32x16") return t.rowMlp;
+  if (name === "shuffled label null") return t.rowNull;
+  return name;
+}
+
+function sliceLabel(id: string, t: Copy): string {
+  if (id === "female") return t.female;
+  if (id === "male") return t.male;
+  if (id === "age_under_40") return t.sliceUnder40;
+  if (id === "age_60_or_older") return t.sliceAge60;
+  if (id === "valve") return t.sliceValve;
+  if (id === "non_valve") return t.sliceNonValve;
+  if (id === "long_gap_over_45d") return t.sliceGap;
+  if (id === "latent_vkorc1_d36y") return t.sliceVkor;
+  if (id === "latent_cyp2c9_reduced") return t.sliceCyp;
+  return id;
+}
+
+function raceLabel(race: string, t: Copy): string {
+  if (race === "Black or African American") return t.ancestryBlack;
+  if (race === "White") return t.ancestryWhite;
+  if (race === "Asian") return t.ancestryAsian;
+  if (race === "Unknown") return t.ancestryUnknown;
+  return race;
+}
+
 function EvidencePanel({
   t,
+  lang,
   evidence,
   failed,
   onRetry,
 }: {
   t: Copy;
+  lang: Lang;
   evidence: Evidence | null;
   failed: boolean;
   onRetry: () => void;
@@ -1078,6 +1147,15 @@ function EvidencePanel({
   ];
   const sim = evidence.simulator;
   const alleles = evidence.modelA.alleleCounts;
+  const nullSingle = num(b.baselines.shuffledLabelNull.singleSeedAuroc ?? b.baselines.shuffledLabelNull.auroc);
+  const nullText =
+    b.baselines.shuffledLabelNull.meanAuroc == null
+      ? `${t.nullSingle} ${nullSingle}.`
+      : `${t.nullSingle} ${nullSingle}. ${b.baselines.shuffledLabelNull.permutationSeeds} ${t.nullFurther} ${num(b.baselines.shuffledLabelNull.meanAuroc)}, ${t.nullSdWord} ${num(b.baselines.shuffledLabelNull.stdAuroc)}, ${t.nullRangeWord} ${num(b.baselines.shuffledLabelNull.minAuroc)} ${t.rangeJoin} ${num(b.baselines.shuffledLabelNull.maxAuroc)}. ${t.nullTail}`;
+  const black = evidence.modelA.ancestryOnClinicalModel.find((row) => row.race === "Black or African American");
+  const white = evidence.modelA.ancestryOnClinicalModel.find((row) => row.race === "White");
+  const asian = evidence.modelA.ancestryOnClinicalModel.find((row) => row.race === "Asian");
+  const ratio = black?.ece && white?.ece ? black.ece / white.ece : null;
   return (
     <section className="panel evidence">
       <h2>{t.evidence}</h2>
@@ -1101,25 +1179,25 @@ function EvidencePanel({
         <span>{t.realBadge}</span>
       </p>
       <p className="muted">
-        {sim.label}. Patients {sim.nPatients}, transitions {sim.nTransitions}, mean Rosendaal TTR {pct(sim.meanRosendaalTtr)}. Mix: below {pct(sim.fractionSubtherapeutic, 0)}, in range {pct(sim.fractionInRange, 0)}, above {pct(sim.fractionSupratherapeutic, 0)}.
+        {t.simLabel}. {t.simPatients} {sim.nPatients}, {t.simTransitions} {sim.nTransitions}, {t.simMeanTtr} {pct(sim.meanRosendaalTtr)}. {t.simMix} {t.simBelow} {pct(sim.fractionSubtherapeutic, 0)}, {t.simIn} {pct(sim.fractionInRange, 0)}, {t.simAbove} {pct(sim.fractionSupratherapeutic, 0)}.
       </p>
       <p className="swipe-cue">{t.swipe}</p>
       <div className="table-wrap">
         <table>
-          <caption>Held-out simulator metrics</caption>
+          <caption>{t.tableHeld}</caption>
           <thead>
             <tr>
-              <th>Model</th>
-              <th>AUROC</th>
-              <th>PR-AUC</th>
-              <th>Brier</th>
-              <th>ECE</th>
+              <th>{t.colModel}</th>
+              <th>{t.colAuroc}</th>
+              <th>{t.colPr}</th>
+              <th>{t.colBrier}</th>
+              <th>{t.colEce}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.name}>
-                <th scope="row">{row.name}</th>
+                <th scope="row">{modelRowLabel(row.name, t)}</th>
                 <td>{num(row.auroc)}</td>
                 <td>{num(row.prAuc)}</td>
                 <td>{num(row.brier)}</td>
@@ -1130,38 +1208,32 @@ function EvidencePanel({
         </table>
       </div>
       <p>{t.mlpNote}</p>
-      <p>
-        Shuffled-label null, single permutation AUROC {num(b.baselines.shuffledLabelNull.singleSeedAuroc ?? b.baselines.shuffledLabelNull.auroc)}.
-        {b.baselines.shuffledLabelNull.meanAuroc != null
-          ? ` ${b.baselines.shuffledLabelNull.permutationSeeds} further label permutations: mean ${num(b.baselines.shuffledLabelNull.meanAuroc)}, sd ${num(b.baselines.shuffledLabelNull.stdAuroc)}, range ${num(b.baselines.shuffledLabelNull.minAuroc)} to ${num(b.baselines.shuffledLabelNull.maxAuroc)}. The single seed can sit above 0.50. The mean does not.`
-          : ""}
-      </p>
+      <p>{nullText}</p>
       {b.high.sensitivityAt025 != null ? (
         <p>
-          Bleed-risk (high INR) sensitivity after Venn-ABERS: {pct(b.high.sensitivityAt025)} at 0.25, {pct(b.high.sensitivityAt035)} at 0.35, and {pct(b.high.sensitivityAt060)} at 0.60.
-          Specificity at those cuts: {pct(b.high.specificityAt025)}, {pct(b.high.specificityAt035)}, {pct(b.high.specificityAt060)}. The 0.60 cut is specific and misses most bleeds.
+          {t.bleedSens} {pct(b.high.sensitivityAt025)} {t.atCut} 0.25, {pct(b.high.sensitivityAt035)} {t.atCut} 0.35, {t.bleedAnd} {pct(b.high.sensitivityAt060)} {t.atCut} 0.60. {t.bleedSpec} {pct(b.high.specificityAt025)}, {pct(b.high.specificityAt035)}, {pct(b.high.specificityAt060)}. {t.bleedMiss}
         </p>
       ) : null}
       <p>
-        Conformal q {num(b.conformal.qHat)}, coverage {pct(b.conformal.empiricalCoverage)}, mean set size {num(b.conformal.averageSetSize, 2)}, multi-state {pct(b.conformal.multiStateFraction)}. TreeSHAP max abs error {b.treeShapMaxAbsError.toExponential(2)}. {b.disclaimer}
+        {t.confQ} {num(b.conformal.qHat)}, {t.confCov} {pct(b.conformal.empiricalCoverage)}, {t.confSize} {num(b.conformal.averageSetSize, 2)}, {t.confMulti} {pct(b.conformal.multiStateFraction)}. {t.shapErr} {b.treeShapMaxAbsError.toExponential(2)}. {t.modelBOnly}
       </p>
-      <Reliability bins={b.reliabilityLow.vennAbers} />
-      <h3>Fairness slices (simulator, out of range)</h3>
+      <Reliability bins={b.reliabilityLow.vennAbers} t={t} />
+      <h3>{t.fairTitle}</h3>
       <p className="swipe-cue">{t.swipe}</p>
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Slice</th>
-              <th>n</th>
-              <th>AUROC</th>
-              <th>ECE</th>
+              <th>{t.colSlice}</th>
+              <th>{t.colN}</th>
+              <th>{t.colAuroc}</th>
+              <th>{t.colEce}</th>
             </tr>
           </thead>
           <tbody>
             {b.fairness.map((row) => (
               <tr key={row.slice} className={row.auroc !== null && row.auroc < 0.7 ? "hard" : ""}>
-                <th scope="row">{row.slice}</th>
+                <th scope="row">{sliceLabel(row.slice, t)}</th>
                 <td>{row.n}</td>
                 <td>{num(row.auroc)}</td>
                 <td>{num(row.ece)}</td>
@@ -1174,42 +1246,36 @@ function EvidencePanel({
         .filter((row) => row.postHocPlatt)
         .map((row) => (
           <p key={`${row.slice}-platt`}>
-            Post-hoc Platt on {row.slice}: calibration n {row.postHocPlatt?.nCalibration}, test ECE {num(row.ece)} to {num(row.postHocPlatt?.ece)}, AUROC stays {num(row.postHocPlatt?.auroc)}. {row.postHocPlatt?.method}
+            {t.plattOn} {sliceLabel(row.slice, t)}: {t.plattCal} {row.postHocPlatt?.nCalibration}, {t.plattEce} {num(row.ece)} {t.rangeJoin} {num(row.postHocPlatt?.ece)}, {t.plattStays} {num(row.postHocPlatt?.auroc)}. {lang === "en" ? row.postHocPlatt?.method : t.plattMethod}
           </p>
         ))}
-      <h3>Model A, IWPC clinical only</h3>
-      <p>{evidence.modelA.whyClinicalOnlyIsDeployed}</p>
+      <h3>{t.modelATitle}</h3>
+      <p>{lang === "en" ? evidence.modelA.whyClinicalOnlyIsDeployed : t.whyClinical}</p>
       <p>
-        Analyzed {evidence.modelA.nAnalyzed} of {evidence.modelA.nWithRecordedDose} rows with a recorded dose. Raw rows committed: {evidence.modelA.rawRowsCommitted ? "yes" : "no"}. Label: {evidence.modelA.label}. Held-out AUROC {num(evidence.modelA.clinicalOnly.auroc)}, ECE {num(evidence.modelA.clinicalOnly.ece)}, sensitivity at 0.60 {pct(evidence.modelA.clinicalOnly.sensitivityAt060)}. Dose-included upper bound AUROC {num(evidence.modelA.withDoseUpperBound.auroc)} (leakage, not deployed).
+        {t.modelAAnalyzed} {evidence.modelA.nAnalyzed} {t.modelAOf} {evidence.modelA.nWithRecordedDose} {t.modelARows} {evidence.modelA.rawRowsCommitted ? t.modelAYes : t.modelANo}. {t.modelALabelWord} {lang === "en" ? evidence.modelA.label : t.modelADoseLabel}. {t.modelAHeld} {num(evidence.modelA.clinicalOnly.auroc)}, ECE {num(evidence.modelA.clinicalOnly.ece)}, {t.modelASens} {pct(evidence.modelA.clinicalOnly.sensitivityAt060)}. {t.modelALeak} {num(evidence.modelA.withDoseUpperBound.auroc)} {t.modelALeakTail}
       </p>
       <p>
-        {(() => {
-          const black = evidence.modelA.ancestryOnClinicalModel.find((row) => row.race === "Black or African American");
-          const white = evidence.modelA.ancestryOnClinicalModel.find((row) => row.race === "White");
-          const asian = evidence.modelA.ancestryOnClinicalModel.find((row) => row.race === "Asian");
-          const ratio = black?.ece && white?.ece ? black.ece / white.ece : null;
-          return `Ancestry ECE on that clinical-only model: Black or African American ${num(black?.ece)} (n ${black?.n ?? "n/a"}), White ${num(white?.ece)}, Asian ${num(asian?.ece)}. Black or African American ECE is ${ratio === null ? "n/a" : ratio.toFixed(2)} times the White ECE on this split.`;
-        })()}
+        {t.ancestryLead} {t.ancestryBlack} {num(black?.ece)} (n {black?.n ?? "n/a"}), {t.ancestryWhite} {num(white?.ece)}, {t.ancestryAsian} {num(asian?.ece)}. {t.ancestryBlack} ECE {t.ancestryIs} {ratio === null ? "n/a" : ratio.toFixed(2)} {t.ancestryTimes}
       </p>
       <p className="muted">
-        CYP2C9 counts in the analyzed file (n {alleles.n}): *5 {alleles.cyp2c9_star5}, *6 {alleles.cyp2c9_star6}, *8 {alleles.cyp2c9_star8}, *11 {alleles.cyp2c9_star11}. {alleles.note}
+        {t.alleleLead} {alleles.n}): *5 {alleles.cyp2c9_star5}, *6 {alleles.cyp2c9_star6}, *8 {alleles.cyp2c9_star8}, *11 {alleles.cyp2c9_star11}. {lang === "en" ? alleles.note : t.alleleNote}
       </p>
       <p className="swipe-cue">{t.swipe}</p>
       <div className="table-wrap">
         <table>
-          <caption>Ancestry on the held-out clinical model</caption>
+          <caption>{t.tableAncestry}</caption>
           <thead>
             <tr>
-              <th>Group</th>
-              <th>n</th>
-              <th>AUROC</th>
-              <th>ECE</th>
+              <th>{t.colGroup}</th>
+              <th>{t.colN}</th>
+              <th>{t.colAuroc}</th>
+              <th>{t.colEce}</th>
             </tr>
           </thead>
           <tbody>
             {evidence.modelA.ancestryOnClinicalModel.map((row) => (
               <tr key={row.race}>
-                <th scope="row">{row.race}</th>
+                <th scope="row">{raceLabel(row.race, t)}</th>
                 <td>{row.n}</td>
                 <td>{num(row.auroc)}</td>
                 <td>{num(row.ece)}</td>
@@ -1218,16 +1284,22 @@ function EvidencePanel({
           </tbody>
         </table>
       </div>
-      <h3>eICU demo stress test</h3>
+      <h3>{t.eicuTitle}</h3>
       <p>
-        {evidence.eicuDemo.database}. {evidence.eicuDemo.setting}. Status {evidence.eicuDemo.status}. Stays {evidence.eicuDemo.nStays}, pairs {evidence.eicuDemo.nPairs}, mean gap {num(evidence.eicuDemo.meanGapDays, 2)} days. Out-of-range AUROC {num(evidence.eicuDemo.oor.auroc)}. Mean conformal set size {num(evidence.eicuDemo.meanConformalSetSize, 2)}, multi-state {pct(evidence.eicuDemo.multiStateFraction)}.
+        {evidence.eicuDemo.database}. {lang === "en" ? evidence.eicuDemo.setting : t.eicuSetting}. {t.eicuStatus} {evidence.eicuDemo.status === "scored" ? t.eicuScored : evidence.eicuDemo.status}. {t.eicuStays} {evidence.eicuDemo.nStays}, {t.eicuPairs} {evidence.eicuDemo.nPairs}, {t.eicuGap} {num(evidence.eicuDemo.meanGapDays, 2)} {t.eicuDays}. {t.eicuOor} {num(evidence.eicuDemo.oor.auroc)}. {t.eicuSet} {num(evidence.eicuDemo.meanConformalSetSize, 2)}, {t.eicuMulti} {pct(evidence.eicuDemo.multiStateFraction)}.
       </p>
-      <p className="muted">{evidence.eicuDemo.imputation}</p>
+      <p className="muted">{lang === "en" ? evidence.eicuDemo.imputation : t.eicuImpute}</p>
+      {lang === "am" ? (
+        <p className="muted">
+          {t.fileEnglish} {evidence.eicuDemo.imputation}
+        </p>
+      ) : null}
       <h3>{t.gatesTitle}</h3>
+      {lang === "am" ? <p className="muted">{t.gateFile}</p> : null}
       <ul>
         {evidence.gates.map((gate) => (
           <li key={gate.name}>
-            {gate.passed ? "pass" : "fail"} {gate.name}: {gate.detail}
+            {gate.passed ? t.gatePass : t.gateFail} {gate.name}: {gate.detail}
           </li>
         ))}
       </ul>
@@ -1243,7 +1315,7 @@ function EvidencePanel({
   );
 }
 
-function Reliability({ bins }: { bins: { lo: number; hi: number; n: number; confidence: number; observed: number }[] }) {
+function Reliability({ bins, t }: { bins: { lo: number; hi: number; n: number; confidence: number; observed: number }[]; t: Copy }) {
   const used = bins.filter((bin) => bin.n > 0);
   const w = 280;
   const h = 180;
@@ -1252,9 +1324,9 @@ function Reliability({ bins }: { bins: { lo: number; hi: number; n: number; conf
   const y = (v: number) => h - pad - v * (h - pad * 2);
   return (
     <figure>
-      <figcaption>Reliability, clot-drift model after Venn-ABERS, held-out visits</figcaption>
-      <svg viewBox={`0 0 ${w} ${h}`} className="reli" role="img" aria-label="Reliability diagram for the clot drift model">
-        <title>Reliability diagram</title>
+      <figcaption>{t.reliCaption}</figcaption>
+      <svg viewBox={`0 0 ${w} ${h}`} className="reli" role="img" aria-label={t.reliLabel}>
+        <title>{t.reliCaption}</title>
         <line x1={pad} y1={h - pad} x2={w - pad} y2={pad} className="diag" />
         {used.map((bin) => (
           <circle key={bin.lo} cx={x(bin.confidence)} cy={y(bin.observed)} r={4 + Math.sqrt(bin.n) / 8} className="rel" />

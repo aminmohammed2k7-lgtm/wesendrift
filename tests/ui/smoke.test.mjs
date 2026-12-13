@@ -72,7 +72,16 @@ async function audit(browser, width, height) {
   await page.getByText("gap over 45 days").waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Amharic" }).click();
   await page.getByRole("tab", { name: "ቻርት" }).waitFor();
+  await page.waitForFunction(() => document.documentElement.lang === "am");
+  await page.locator("#main").waitFor();
+  await page.getByRole("tab", { name: "ማስረጃ" }).click();
+  assert.equal(await page.locator("#chart").count(), 0);
+  await page.getByRole("heading", { name: "የፍትሐዊነት ቁራጮች (ሲሙሌተር፣ ከወሰን ውጭ)" }).waitFor();
+  await page.getByText("አንዱ ዘር ከ0.50 በላይ ሊሆን ይችላል").waitFor();
+  await page.getByText("የ0.60 መቁረጥ ልዩ ነው").waitFor();
+  await page.getByRole("tab", { name: "ቻርት" }).click();
   await page.getByRole("button", { name: "English" }).click();
+  await page.waitForFunction(() => document.documentElement.lang === "en");
   if (width >= 1000) {
     await page.getByRole("tab", { name: "Chart" }).focus();
     await page.keyboard.press("ArrowRight");

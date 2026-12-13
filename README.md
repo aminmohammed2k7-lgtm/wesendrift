@@ -92,7 +92,7 @@ Open the app and load one of the four clinic cards:
 
 ![Amharic chart](screenshots/amharic.png)
 
-Switch language with EN / አማርኛ. The what-if panel changes missed doses, vitamin K pattern, herbs, and the gap. It does not change the weekly dose. The evidence tab renders the committed training file. The yellow book page is printable.
+Switch language with EN / አማርኛ. The evidence tab follows that language. The figures stay the committed training file. The what-if panel changes missed doses, vitamin K pattern, herbs, and the gap. It does not change the weekly dose. The yellow book page is printable.
 
 ## Models
 

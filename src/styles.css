@@ -840,6 +840,8 @@ td {
 }
 
 @media print {
+  .status-line,
+  .scope,
   .top-actions,
   .tabs,
   .cases,

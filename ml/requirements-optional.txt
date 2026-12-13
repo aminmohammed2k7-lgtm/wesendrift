@@ -1,0 +1,8 @@
+# Optional dev-only notes. Do not pip-install this file into the MIT app.
+# warfit-learn is GPL-3.0 and is intentionally not a dependency.
+# To retrain Model A, download the IWPC cohort yourself from PharmGKB
+# after accepting their data terms, and save it as one of:
+#   ml/data/iwpc.csv
+#   ml/data/iwpc.pkl
+# Canonical source: https://www.pharmgkb.org/downloads
+# This repository never redistributes raw IWPC rows.

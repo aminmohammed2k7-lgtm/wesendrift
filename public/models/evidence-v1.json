@@ -1,0 +1,583 @@
+{
+  "version": "1.0.0",
+  "seed": 20261216,
+  "simulator": {
+    "nPatients": 2000,
+    "nTransitions": 12000,
+    "meanRosendaalTtr": 0.31621688871381554,
+    "fractionSubtherapeutic": 0.49925,
+    "fractionInRange": 0.2831666666666667,
+    "fractionSupratherapeutic": 0.21758333333333332,
+    "label": "mechanistic simulation, not clinic records",
+    "seed": 20261216
+  },
+  "splits": {
+    "fitPatients": 1200,
+    "calibrationPatients": 400,
+    "testPatients": 400,
+    "patientOverlap": 0
+  },
+  "modelB": {
+    "low": {
+      "n": 2400,
+      "positives": 1204,
+      "auroc": 0.879742761030678,
+      "prAuc": 0.8808056643404967,
+      "brier": 0.1409372455157677,
+      "ece": 0.022983901502422573,
+      "sensitivityAt060": 0.7217607973421927
+    },
+    "high": {
+      "n": 2400,
+      "positives": 539,
+      "auroc": 0.8963172392204403,
+      "prAuc": 0.7337912087850573,
+      "brier": 0.10230263427758016,
+      "ece": 0.016512342637929413,
+      "sensitivityAt060": 0.40816326530612246
+    },
+    "oorDecomposed": {
+      "n": 2400,
+      "positives": 1743,
+      "auroc": 0.7112765041466147,
+      "prAuc": 0.8657660412636117,
+      "brier": 0.18072853405255931,
+      "ece": 0.041438367929542606,
+      "sensitivityAt060": 0.7429718875502008
+    },
+    "rawLowBeforeCalibration": {
+      "n": 2400,
+      "positives": 1204,
+      "auroc": 0.880692771586351,
+      "prAuc": 0.8855676253295865,
+      "brier": 0.14537856744515215,
+      "ece": 0.06561181600540124,
+      "sensitivityAt060": 0.6843853820598007
+    },
+    "baselines": {
+      "naiveHeuristic": {
+        "auroc": 0.5908369289290234
+      },
+      "logisticRegression": {
+        "n": 2400,
+        "positives": 1743,
+        "auroc": 0.6453271227986528,
+        "prAuc": 0.830386430668182,
+        "brier": 0.19014241736865525,
+        "ece": 0.01595148166324956,
+        "sensitivityAt060": 0.8439472174411934
+      },
+      "directGbdt": {
+        "n": 2400,
+        "positives": 1743,
+        "auroc": 0.6954729114326408,
+        "prAuc": 0.8626079890196674,
+        "brier": 0.1822998908835326,
+        "ece": 0.039036410993112725,
+        "sensitivityAt060": 0.8818129661503156
+      },
+      "mlp32x16": {
+        "n": 2400,
+        "positives": 1743,
+        "auroc": 0.7422217681336348,
+        "prAuc": 0.8937820643677274,
+        "brier": 0.18217573127139622,
+        "ece": 0.07916017508177506,
+        "sensitivityAt060": 0.7544463568559954
+      },
+      "shuffledLabelNull": {
+        "auroc": 0.5326127296749512
+      }
+    },
+    "conformal": {
+      "alpha": 0.1,
+      "qHat": 0.7868644737355279,
+      "empiricalCoverage": 0.8945833333333333,
+      "multiStateFraction": 0.6070833333333333,
+      "averageSetSize": 1.6891666666666667,
+      "labels": [
+        "sub_therapeutic",
+        "in_range",
+        "supra_therapeutic"
+      ]
+    },
+    "reliabilityLow": {
+      "raw": [
+        {
+          "lo": 0.0,
+          "hi": 0.1,
+          "n": 66,
+          "confidence": 0.0879885455637891,
+          "observed": 0.0
+        },
+        {
+          "lo": 0.1,
+          "hi": 0.2,
+          "n": 384,
+          "confidence": 0.14655950469172227,
+          "observed": 0.06770833333333333
+        },
+        {
+          "lo": 0.2,
+          "hi": 0.30000000000000004,
+          "n": 278,
+          "confidence": 0.2474742198543232,
+          "observed": 0.2158273381294964
+        },
+        {
+          "lo": 0.30000000000000004,
+          "hi": 0.4,
+          "n": 289,
+          "confidence": 0.3511054210865348,
+          "observed": 0.2906574394463668
+        },
+        {
+          "lo": 0.4,
+          "hi": 0.5,
+          "n": 250,
+          "confidence": 0.4455887978633541,
+          "observed": 0.456
+        },
+        {
+          "lo": 0.5,
+          "hi": 0.6000000000000001,
+          "n": 182,
+          "confidence": 0.5464839153368667,
+          "observed": 0.5274725274725275
+        },
+        {
+          "lo": 0.6000000000000001,
+          "hi": 0.7000000000000001,
+          "n": 224,
+          "confidence": 0.6533702980151908,
+          "observed": 0.7232142857142857
+        },
+        {
+          "lo": 0.7000000000000001,
+          "hi": 0.8,
+          "n": 302,
+          "confidence": 0.7503249552449298,
+          "observed": 0.847682119205298
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.9,
+          "n": 400,
+          "confidence": 0.8481818359583163,
+          "observed": 0.9525
+        },
+        {
+          "lo": 0.9,
+          "hi": 1.0,
+          "n": 25,
+          "confidence": 0.9088836284860804,
+          "observed": 1.0
+        }
+      ],
+      "vennAbers": [
+        {
+          "lo": 0.0,
+          "hi": 0.1,
+          "n": 331,
+          "confidence": 0.03487620294614735,
+          "observed": 0.045317220543806644
+        },
+        {
+          "lo": 0.1,
+          "hi": 0.2,
+          "n": 209,
+          "confidence": 0.13205041202577716,
+          "observed": 0.11961722488038277
+        },
+        {
+          "lo": 0.2,
+          "hi": 0.30000000000000004,
+          "n": 289,
+          "confidence": 0.2407284723108186,
+          "observed": 0.21453287197231835
+        },
+        {
+          "lo": 0.30000000000000004,
+          "hi": 0.4,
+          "n": 93,
+          "confidence": 0.3316802146665732,
+          "observed": 0.3870967741935484
+        },
+        {
+          "lo": 0.4,
+          "hi": 0.5,
+          "n": 294,
+          "confidence": 0.44221224681991544,
+          "observed": 0.4013605442176871
+        },
+        {
+          "lo": 0.5,
+          "hi": 0.6000000000000001,
+          "n": 143,
+          "confidence": 0.5566098006872366,
+          "observed": 0.5524475524475524
+        },
+        {
+          "lo": 0.6000000000000001,
+          "hi": 0.7000000000000001,
+          "n": 268,
+          "confidence": 0.6142519644416479,
+          "observed": 0.6268656716417911
+        },
+        {
+          "lo": 0.7000000000000001,
+          "hi": 0.8,
+          "n": 213,
+          "confidence": 0.7727573222674571,
+          "observed": 0.8215962441314554
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.9,
+          "n": 276,
+          "confidence": 0.8747343401483791,
+          "observed": 0.9057971014492754
+        },
+        {
+          "lo": 0.9,
+          "hi": 1.0,
+          "n": 284,
+          "confidence": 0.9668292462509899,
+          "observed": 0.971830985915493
+        }
+      ]
+    },
+    "fairness": [
+      {
+        "slice": "female",
+        "n": 1368,
+        "auroc": 0.707395529240848,
+        "ece": 0.04439899791111467
+      },
+      {
+        "slice": "male",
+        "n": 1032,
+        "auroc": 0.7162007079254467,
+        "ece": 0.043316460943427115
+      },
+      {
+        "slice": "age_under_40",
+        "n": 1032,
+        "auroc": 0.709610866090172,
+        "ece": 0.04688225829640557
+      },
+      {
+        "slice": "age_60_or_older",
+        "n": 252,
+        "auroc": 0.6563786008230452,
+        "ece": 0.0944506760286287
+      },
+      {
+        "slice": "valve",
+        "n": 1104,
+        "auroc": 0.726608564268868,
+        "ece": 0.058742808011291066
+      },
+      {
+        "slice": "non_valve",
+        "n": 1296,
+        "auroc": 0.6936764234664735,
+        "ece": 0.05250225260910736
+      },
+      {
+        "slice": "long_gap_over_45d",
+        "n": 901,
+        "auroc": 0.6647935507273568,
+        "ece": 0.06872996776529056
+      },
+      {
+        "slice": "latent_vkorc1_d36y",
+        "n": 342,
+        "auroc": 0.7026143790849673,
+        "ece": 0.05746901714288154
+      },
+      {
+        "slice": "latent_cyp2c9_reduced",
+        "n": 348,
+        "auroc": 0.7375635473545472,
+        "ece": 0.040883374254151394
+      }
+    ],
+    "treeShapMaxAbsError": 1.3322676295501878e-15,
+    "disclaimer": "Model B is trained only on the mechanistic simulator."
+  },
+  "modelA": {
+    "status": "trained",
+    "sourceFileName": "iwpc.pkl",
+    "fileSha256": "ed8868ebb51af33393754452377c7e56a8bf7e20734687da8d46ecb46948260a",
+    "nWithRecordedDose": 6037,
+    "nAnalyzed": 5996,
+    "droppedMissingAgeOrGender": 41,
+    "label": "sensitive if stable weekly therapeutic dose <= 21 mg",
+    "deployed": "clinical_only",
+    "whyClinicalOnlyIsDeployed": "Predicting a dose threshold from the dose itself is circular. The badge uses the clinical-only model. The with-dose AUROC is reported as an upper bound.",
+    "clinicalOnly": {
+      "n": 1215,
+      "positives": 392,
+      "auroc": 0.7477109008852629,
+      "prAuc": 0.5686515253872132,
+      "brier": 0.18303854349410936,
+      "ece": 0.02632698422835638,
+      "sensitivityAt060": 0.20408163265306123
+    },
+    "withDoseUpperBound": {
+      "n": 1215,
+      "positives": 392,
+      "auroc": 1.0,
+      "prAuc": 1.0,
+      "brier": 0.0017059105686743727,
+      "ece": 0.03852961467765371,
+      "sensitivityAt060": 1.0
+    },
+    "ancestryOnClinicalModel": [
+      {
+        "race": "White",
+        "n": 670,
+        "auroc": 0.7053690954293363,
+        "ece": 0.04052303968760189,
+        "model": "clinical_only"
+      },
+      {
+        "race": "Asian",
+        "n": 313,
+        "auroc": 0.6681060028786725,
+        "ece": 0.13389134278274878,
+        "model": "clinical_only"
+      },
+      {
+        "race": "Black or African American",
+        "n": 129,
+        "auroc": 0.7962962962962963,
+        "ece": 0.13055078019777802,
+        "model": "clinical_only"
+      },
+      {
+        "race": "Unknown",
+        "n": 103,
+        "auroc": 0.6385714285714286,
+        "ece": 0.08287528325064876,
+        "model": "clinical_only"
+      }
+    ],
+    "alleleCounts": {
+      "n": 5996,
+      "cyp2c9_star5": 6,
+      "cyp2c9_star6": 3,
+      "cyp2c9_star8": 0,
+      "cyp2c9_star11": 6,
+      "note": "African-specific CYP2C9 alleles are almost absent. VKORC1 D36Y is not measured in IWPC."
+    },
+    "fit": 3843,
+    "calibration": 938,
+    "test": 1215,
+    "rawRowsCommitted": false
+  },
+  "eicuDemo": {
+    "status": "scored",
+    "database": "PhysioNet eICU Collaborative Research Database Demo v2.0.1",
+    "license": "ODC Open Database License v1.0",
+    "setting": "US ICU, not Ethiopian outpatient care",
+    "nStays": 121,
+    "nPairs": 722,
+    "positiveFraction": 0.7493074792243767,
+    "meanGapDays": 0.9846760541705141,
+    "oor": {
+      "n": 722,
+      "positives": 541,
+      "auroc": 0.43361995894649763,
+      "prAuc": 0.7199532491818793,
+      "brier": 0.22788030649004237,
+      "ece": 0.17578081723319952,
+      "sensitivityAt060": 0.7707948243992606
+    },
+    "meanConformalSetSize": 1.9155124653739612,
+    "multiStateFraction": 0.7520775623268698,
+    "imputation": "Valve status is unknown so the 2.0 to 3.0 window is assumed. Months on warfarin is set to 1 and weekly dose to 35 mg because the demo extract does not record the outpatient regimen. Diet and adherence fields are 0. Acute illness is set to 1 for every ICU stay."
+  },
+  "demoCases": [
+    {
+      "id": "valve-rifampicin-gomen",
+      "pLow": 0.8758620689655172,
+      "pHigh": 0.009862365359772075,
+      "pOor": 0.8857244343252892,
+      "conformalSet": [
+        "sub_therapeutic"
+      ],
+      "features": [
+        29.0,
+        1.0,
+        54.0,
+        1.0,
+        14.0,
+        42.0,
+        1.0,
+        2.45,
+        -1.0999999999999996,
+        1.0,
+        -0.26923076923076894,
+        0.2656229575084871,
+        0.6666666666666666,
+        3.0,
+        42.0,
+        1.0,
+        0.0,
+        0.0,
+        2.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "af-inhibitor-fever",
+      "pLow": 0.014965329051593453,
+      "pHigh": 0.9857142857142857,
+      "pOor": 1.0,
+      "conformalSet": [
+        "supra_therapeutic"
+      ],
+      "features": [
+        61.0,
+        0.0,
+        74.0,
+        0.0,
+        40.0,
+        28.0,
+        2.0,
+        2.9,
+        0.7999999999999998,
+        0.0,
+        0.42857142857142844,
+        0.28674417556808746,
+        1.0,
+        3.0,
+        18.0,
+        0.0,
+        1.0,
+        1.0,
+        0.0,
+        -1.0,
+        1.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "id": "rural-long-gap",
+      "pLow": 0.6016083901104167,
+      "pHigh": 0.08741258741258741,
+      "pOor": 0.6890209775230041,
+      "conformalSet": [
+        "sub_therapeutic",
+        "in_range"
+      ],
+      "features": [
+        44.0,
+        1.0,
+        61.0,
+        1.0,
+        8.0,
+        35.0,
+        1.0,
+        3.0,
+        0.0,
+        0.0,
+        0.03333333333333337,
+        0.050000000000000044,
+        1.0,
+        2.0,
+        68.0,
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "red-flag-bleed",
+      "pLow": 0.03075518791081044,
+      "pHigh": 0.8082950484669973,
+      "pOor": 0.8390502363778077,
+      "conformalSet": [
+        "supra_therapeutic"
+      ],
+      "features": [
+        52.0,
+        0.0,
+        68.0,
+        0.0,
+        22.0,
+        32.0,
+        1.0,
+        3.4,
+        1.7999999999999998,
+        1.0,
+        1.5,
+        0.5,
+        0.5,
+        2.0,
+        12.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        -1.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "name": "simulator_ttr_band",
+      "passed": true,
+      "detail": "mean patient TTR 0.3162"
+    },
+    {
+      "name": "no_patient_overlap",
+      "passed": true,
+      "detail": "splits are disjoint"
+    },
+    {
+      "name": "shuffled_null",
+      "passed": true,
+      "detail": "null AUROC 0.5326127296749512"
+    },
+    {
+      "name": "treeshap_additivity",
+      "passed": true,
+      "detail": "max abs error 1.3322676295501878e-15"
+    },
+    {
+      "name": "conformal_coverage",
+      "passed": true,
+      "detail": "coverage 0.8946"
+    },
+    {
+      "name": "low_auroc_floor",
+      "passed": true,
+      "detail": "low AUROC 0.879742761030678"
+    },
+    {
+      "name": "high_auroc_floor",
+      "passed": true,
+      "detail": "high AUROC 0.8963172392204403"
+    },
+    {
+      "name": "oor_ece",
+      "passed": true,
+      "detail": "ECE 0.0414"
+    }
+  ]
+}

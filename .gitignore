@@ -1,0 +1,17 @@
+node_modules
+dist
+.output
+.nitro
+.tanstack
+.vercel
+ml/data/
+__pycache__/
+.pytest_cache/
+*.pyc
+.grok
+.env
+.env.*
+artifacts/
+attachments/
+artifacts/
+

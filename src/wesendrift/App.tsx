@@ -1,0 +1,881 @@
+import { useEffect, useMemo, useState } from "react";
+import { demoCases, RED_FLAGS, type DemoCase } from "./cases.ts";
+import {
+  FEATURE_LABELS,
+  infer,
+  rosendaalTtr,
+  targets,
+  type Bundle,
+  type ChartInput,
+  type InferenceResult,
+} from "./engine.ts";
+import { copy, type Copy, type Lang } from "./i18n.ts";
+import { csvCell, exportJson, loadChart, parseImport, saveChart, wipeChart } from "./storage.ts";
+
+type Metric = {
+  n?: number;
+  auroc: number | null;
+  prAuc?: number | null;
+  brier?: number;
+  ece?: number | null;
+};
+
+type Evidence = {
+  simulator: {
+    nPatients: number;
+    nTransitions: number;
+    meanRosendaalTtr: number;
+    fractionSubtherapeutic: number;
+    fractionInRange: number;
+    fractionSupratherapeutic: number;
+    label: string;
+  };
+  modelB: {
+    low: Metric;
+    high: Metric;
+    oorDecomposed: Metric;
+    baselines: {
+      naiveHeuristic: { auroc: number | null };
+      logisticRegression: Metric;
+      directGbdt: Metric;
+      mlp32x16: Metric;
+      shuffledLabelNull: { auroc: number | null };
+    };
+    conformal: {
+      qHat: number;
+      empiricalCoverage: number;
+      averageSetSize: number;
+      multiStateFraction: number;
+    };
+    reliabilityLow: { vennAbers: { lo: number; hi: number; n: number; confidence: number; observed: number }[] };
+    fairness: { slice: string; n: number; auroc: number | null; ece: number | null }[];
+    treeShapMaxAbsError: number;
+    disclaimer: string;
+  };
+  modelA: {
+    nWithRecordedDose: number;
+    nAnalyzed: number;
+    label: string;
+    whyClinicalOnlyIsDeployed: string;
+    clinicalOnly: Metric;
+    withDoseUpperBound: Metric;
+    ancestryOnClinicalModel: { race: string; n: number; auroc: number | null; ece: number | null }[];
+    alleleCounts: { n: number; cyp2c9_star5: number; cyp2c9_star6: number; cyp2c9_star8: number; cyp2c9_star11: number; note: string };
+    rawRowsCommitted: boolean;
+  };
+  eicuDemo: {
+    status: string;
+    database: string;
+    setting: string;
+    nStays: number;
+    nPairs: number;
+    meanGapDays: number;
+    oor: Metric;
+    meanConformalSetSize: number;
+    multiStateFraction: number;
+    imputation: string;
+  };
+  gates: { name: string; passed: boolean; detail: string }[];
+};
+
+function pct(value: number | null | undefined, digits = 1): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "n/a";
+  return `${(value * 100).toFixed(digits)}%`;
+}
+
+function num(value: number | null | undefined, digits = 3): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "n/a";
+  return value.toFixed(digits);
+}
+
+function addDays(iso: string, days: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1));
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
+
+function shiftGap(input: ChartInput, days: number): ChartInput {
+  const series = [...input.inrs].sort((a, b) => a.date.localeCompare(b.date));
+  const last = series[series.length - 1];
+  if (!last) return input;
+  return { ...input, asOf: addDays(last.date, Math.max(0, Math.round(days))) };
+}
+
+export function WesenApp() {
+  const [lang, setLang] = useState<Lang>("en");
+  const [tab, setTab] = useState<"chart" | "whatif" | "evidence" | "book">("chart");
+  const [bundle, setBundle] = useState<Bundle | null>(null);
+  const [evidence, setEvidence] = useState<Evidence | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [chart, setChart] = useState<ChartInput>(demoCases[0].input);
+  const [activeCase, setActiveCase] = useState(demoCases[0].id);
+  const [note, setNote] = useState("");
+  const [hydrated, setHydrated] = useState(false);
+  const [online, setOnline] = useState(true);
+  const [whatMissed, setWhatMissed] = useState(demoCases[0].input.missedDoses7d);
+  const [whatVitk, setWhatVitk] = useState<-1 | 0 | 1>(demoCases[0].input.vitkShift);
+  const [whatHerbal, setWhatHerbal] = useState(demoCases[0].input.herbal);
+  const [whatDays, setWhatDays] = useState(42);
+  const t = copy[lang];
+
+  useEffect(() => {
+    document.documentElement.lang = lang === "am" ? "am" : "en";
+  }, [lang]);
+
+  useEffect(() => {
+    const sync = () => setOnline(navigator.onLine);
+    sync();
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([fetch("/models/wesendrift-v1.json"), fetch("/models/evidence-v1.json")])
+      .then(async ([modelRes, evidenceRes]) => {
+        if (!modelRes.ok || !evidenceRes.ok) throw new Error("missing");
+        const model = (await modelRes.json()) as Bundle;
+        const audit = (await evidenceRes.json()) as Evidence;
+        if (!cancelled) {
+          setBundle(model);
+          setEvidence(audit);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(t.loadErr);
+      });
+    loadChart()
+      .then((saved) => {
+        if (cancelled) return;
+        if (saved && Array.isArray(saved.inrs) && saved.inrs.length > 0) {
+          setChart(saved);
+          setActiveCase("saved");
+          setWhatMissed(saved.missedDoses7d);
+          setWhatVitk(saved.vitkShift);
+          setWhatHerbal(saved.herbal);
+          const last = [...saved.inrs].sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+          if (last) {
+            const ms = Date.parse(saved.asOf) - Date.parse(last.date);
+            if (Number.isFinite(ms)) setWhatDays(Math.max(0, Math.round(ms / 86400000)));
+          }
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setHydrated(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Initial load only. t.loadErr is static enough for the error string in either language.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const id = window.setTimeout(() => {
+      saveChart(chart).then(() => setNote(t.saved)).catch(() => undefined);
+    }, 400);
+    return () => window.clearTimeout(id);
+  }, [chart, hydrated, t.saved]);
+
+  const result = useMemo(() => (bundle && chart.inrs.length ? infer(bundle, chart) : null), [bundle, chart]);
+  const hypothetical = useMemo(() => {
+    if (!bundle) return null;
+    const next = shiftGap(
+      { ...chart, missedDoses7d: whatMissed, vitkShift: whatVitk, herbal: whatHerbal },
+      whatDays,
+    );
+    return next.inrs.length ? infer(bundle, next) : null;
+  }, [bundle, chart, whatDays, whatHerbal, whatMissed, whatVitk]);
+
+  function applyCase(item: DemoCase) {
+    setChart(item.input);
+    setActiveCase(item.id);
+    setWhatMissed(item.input.missedDoses7d);
+    setWhatVitk(item.input.vitkShift);
+    setWhatHerbal(item.input.herbal);
+    const last = [...item.input.inrs].sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+    if (last) {
+      const ms = Date.parse(item.input.asOf) - Date.parse(last.date);
+      setWhatDays(Math.max(0, Math.round(ms / 86400000)));
+    }
+    setTab("chart");
+  }
+
+  function patch(partial: Partial<ChartInput>) {
+    setActiveCase("custom");
+    setChart((current) => ({ ...current, ...partial }));
+  }
+
+  const band = targets(chart.indicationValve);
+  const ttr = rosendaalTtr(chart.inrs, band.low, band.high);
+
+  return (
+    <div className={`wd ${lang === "am" ? "wd-am" : ""}`}>
+      <a className="skip" href="#chart">
+        {t.skip}
+      </a>
+      <header className="top">
+        <div className="brand">
+          <span className="mark" aria-hidden="true" />
+          <div>
+            <p className="brand-name">
+              {t.brand} <span className="brand-am">{t.brandMark}</span>
+            </p>
+            <p className="tag">{t.tagline}</p>
+          </div>
+        </div>
+        <div className="top-actions">
+          <p className={`pill ${online ? "pill-on" : "pill-off"}`}>{online ? t.online : t.offlineNow}</p>
+          <p className="pill">{t.offline}</p>
+          <p className="pill pill-warn">{t.nonDosing}</p>
+          <div className="lang" role="group" aria-label="Language">
+            <button type="button" className={lang === "en" ? "on" : ""} onClick={() => setLang("en")}>
+              EN
+            </button>
+            <button type="button" className={lang === "am" ? "on" : ""} onClick={() => setLang("am")}>
+              አማርኛ
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <p className="safety" role="note">
+        {t.safety}
+      </p>
+
+      <section className="kpis" aria-label={t.cited}>
+        <p className="kpi-note">{t.kpiNote}</p>
+        <div className="kpi-row">
+          <article>
+            <strong>{t.kpiTtr}</strong>
+            <span>{t.cited}</span>
+          </article>
+          <article>
+            <strong>{t.kpiGap}</strong>
+            <span>{t.cited}</span>
+          </article>
+          <article>
+            <strong>{t.kpiZero}</strong>
+            <span>{t.offline}</span>
+          </article>
+        </div>
+      </section>
+
+      <section className="cases" aria-label={t.cases}>
+        <h2>{t.cases}</h2>
+        <div className="case-row">
+          {demoCases.map((item) => (
+            <button key={item.id} type="button" className={activeCase === item.id ? "case on" : "case"} onClick={() => applyCase(item)}>
+              <strong>{lang === "am" ? item.am : item.en}</strong>
+            </button>
+          ))}
+        </div>
+        <p className="case-detail">
+          {lang === "am"
+            ? demoCases.find((item) => item.id === activeCase)?.detailAm
+            : demoCases.find((item) => item.id === activeCase)?.detailEn}
+        </p>
+      </section>
+
+      <nav className="tabs" aria-label="Sections">
+        {(["chart", "whatif", "evidence", "book"] as const).map((id) => (
+          <button key={id} type="button" className={tab === id ? "on" : ""} onClick={() => setTab(id)} aria-pressed={tab === id}>
+            {t[id]}
+          </button>
+        ))}
+      </nav>
+
+      {loadError ? <p className="banner banner-bad">{loadError}</p> : null}
+      {!bundle && !loadError ? <p className="banner">{t.loading}</p> : null}
+
+      {tab === "chart" ? (
+        <main id="chart" className="layout">
+          <form
+            className="panel"
+            onSubmit={(event) => {
+              event.preventDefault();
+            }}
+          >
+            <h2>{t.patient}</h2>
+            <div className="grid2">
+              <label>
+                {t.age}
+                <input type="number" min={15} max={100} value={chart.age} onChange={(e) => patch({ age: Number(e.target.value) })} />
+              </label>
+              <fieldset>
+                <legend>{t.sex}</legend>
+                <label className="check">
+                  <input type="radio" name="sex" checked={chart.female} onChange={() => patch({ female: true })} /> {t.female}
+                </label>
+                <label className="check">
+                  <input type="radio" name="sex" checked={!chart.female} onChange={() => patch({ female: false })} /> {t.male}
+                </label>
+              </fieldset>
+              <label>
+                {t.weight}
+                <input type="number" min={30} max={180} value={chart.weightKg} onChange={(e) => patch({ weightKg: Number(e.target.value) })} />
+              </label>
+              <label>
+                {t.height}
+                <input type="number" min={120} max={210} value={chart.heightCm} onChange={(e) => patch({ heightCm: Number(e.target.value) })} />
+              </label>
+              <label>
+                {t.months}
+                <input type="number" min={0} max={240} value={chart.monthsOnWarfarin} onChange={(e) => patch({ monthsOnWarfarin: Number(e.target.value) })} />
+              </label>
+              <label>
+                {t.comorbid}
+                <input type="number" min={0} max={12} value={chart.comorbidityCount} onChange={(e) => patch({ comorbidityCount: Number(e.target.value) })} />
+              </label>
+            </div>
+            <fieldset>
+              <legend>{t.valve.split("(")[0]}</legend>
+              <label className="check">
+                <input type="radio" name="ind" checked={chart.indicationValve} onChange={() => patch({ indicationValve: true })} /> {t.valve}
+              </label>
+              <label className="check">
+                <input type="radio" name="ind" checked={!chart.indicationValve} onChange={() => patch({ indicationValve: false })} /> {t.af}
+              </label>
+            </fieldset>
+            <label>
+              {t.dose}
+              <input type="number" min={0} max={150} step={0.5} value={chart.weeklyDoseMg} onChange={(e) => patch({ weeklyDoseMg: Number(e.target.value) })} />
+              <small>{t.doseHint}</small>
+            </label>
+            <label>
+              {t.asof}
+              <input type="date" value={chart.asOf} onChange={(e) => patch({ asOf: e.target.value })} />
+            </label>
+
+            <div className="log-head">
+              <h3>{t.inrLog}</h3>
+              <button
+                type="button"
+                onClick={() => patch({ inrs: [...chart.inrs, { date: chart.asOf, inr: 2.5 }] })}
+              >
+                {t.addInr}
+              </button>
+            </div>
+            <Sparkline points={chart.inrs} low={band.low} high={band.high} />
+            <p className="ttr">
+              {t.ttr}: {ttr === null ? t.needTwo : `${(ttr * 100).toFixed(0)}%`}
+            </p>
+            <p className="muted">{t.ethiopiaTtr}</p>
+            <ul className="inr-list">
+              {chart.inrs.map((point, index) => (
+                <li key={`${point.date}-${index}`}>
+                  <label>
+                    {t.inrDate}
+                    <input
+                      type="date"
+                      value={point.date}
+                      onChange={(e) => {
+                        const inrs = chart.inrs.map((row, i) => (i === index ? { ...row, date: e.target.value } : row));
+                        patch({ inrs });
+                      }}
+                    />
+                  </label>
+                  <label>
+                    {t.inrValue}
+                    <input
+                      type="number"
+                      min={0.5}
+                      max={12}
+                      step={0.1}
+                      value={point.inr}
+                      onChange={(e) => {
+                        const inrs = chart.inrs.map((row, i) => (i === index ? { ...row, inr: Number(e.target.value) } : row));
+                        patch({ inrs });
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => patch({ inrs: chart.inrs.filter((_, i) => i !== index) })}
+                  >
+                    {t.remove}
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            <h3>{t.triggers}</h3>
+            <Check label={t.rif} checked={chart.rifampicin} onChange={(v) => patch({ rifampicin: v, enzymeInducer: v || chart.enzymeInducer })} />
+            <Check label={t.cyp} checked={chart.cypInhibitor} onChange={(v) => patch({ cypInhibitor: v })} />
+            <Check label={t.nsaid} checked={chart.nsaid} onChange={(v) => patch({ nsaid: v })} />
+            <Check label={t.herbal} checked={chart.herbal} onChange={(v) => patch({ herbal: v })} />
+            <Check label={t.illness} checked={chart.acuteIllness} onChange={(v) => patch({ acuteIllness: v })} />
+            <Check label={t.doseChange} checked={chart.recentDoseChange} onChange={(v) => patch({ recentDoseChange: v })} />
+            <Check label={t.amio} checked={chart.amiodarone} onChange={(v) => patch({ amiodarone: v, cypInhibitor: v || chart.cypInhibitor })} />
+            <Check label={t.inducer} checked={chart.enzymeInducer} onChange={(v) => patch({ enzymeInducer: v })} />
+            <label>
+              {t.missed}
+              <input type="number" min={0} max={7} value={chart.missedDoses7d} onChange={(e) => patch({ missedDoses7d: Number(e.target.value) })} />
+            </label>
+            <label>
+              {t.vitk}
+              <select value={String(chart.vitkShift)} onChange={(e) => patch({ vitkShift: Number(e.target.value) as -1 | 0 | 1 })}>
+                <option value="0">{t.vitkSteady}</option>
+                <option value="1">{t.vitkUp}</option>
+                <option value="-1">{t.vitkDown}</option>
+              </select>
+            </label>
+
+            <fieldset className="reds">
+              <legend>{t.redTitle}</legend>
+              <p>{t.redHint}</p>
+              {RED_FLAGS.map((flag) => (
+                <Check
+                  key={flag.id}
+                  label={lang === "am" ? flag.am : flag.en}
+                  checked={chart.redFlags.includes(flag.id)}
+                  onChange={(on) => {
+                    const redFlags = on ? [...chart.redFlags, flag.id] : chart.redFlags.filter((id) => id !== flag.id);
+                    patch({ redFlags });
+                  }}
+                />
+              ))}
+            </fieldset>
+          </form>
+
+          <section className="panel result" aria-live="polite">
+            {!result ? <p>{chart.inrs.length ? t.loading : t.noInr}</p> : <ResultView t={t} lang={lang} result={result} />}
+            {note ? <p className="muted">{note}</p> : null}
+          </section>
+        </main>
+      ) : null}
+
+      {tab === "whatif" && result && hypothetical ? (
+        <section className="panel what">
+          <h2>{t.whatif}</h2>
+          <p>{t.whatLead}</p>
+          <p className="muted">{t.apply}</p>
+          <label>
+            {t.missed}: {whatMissed}
+            <input type="range" min={0} max={7} value={whatMissed} onChange={(e) => setWhatMissed(Number(e.target.value))} />
+          </label>
+          <label>
+            {t.vitk}
+            <select value={String(whatVitk)} onChange={(e) => setWhatVitk(Number(e.target.value) as -1 | 0 | 1)}>
+              <option value="0">{t.vitkSteady}</option>
+              <option value="1">{t.vitkUp}</option>
+              <option value="-1">{t.vitkDown}</option>
+            </select>
+          </label>
+          <Check label={t.herbal} checked={whatHerbal} onChange={setWhatHerbal} />
+          <label>
+            {t.daysGap}: {whatDays}
+            <input type="range" min={7} max={120} value={whatDays} onChange={(e) => setWhatDays(Number(e.target.value))} />
+          </label>
+          <div className="compare">
+            <div>
+              <h3>{t.chart}</h3>
+              <ResultView t={t} lang={lang} result={result} compact />
+            </div>
+            <div>
+              <h3>{t.whatif}</h3>
+              <ResultView t={t} lang={lang} result={hypothetical} compact />
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {tab === "evidence" ? <EvidencePanel t={t} evidence={evidence} /> : null}
+      {tab === "book" ? (
+        <Book
+          t={t}
+          lang={lang}
+          chart={chart}
+          result={result}
+          onErase={async () => {
+            await wipeChart();
+            setNote(t.wiped);
+          }}
+          onImport={(text) => {
+            try {
+              setChart(parseImport(text));
+              setActiveCase("custom");
+            } catch {
+              setNote(t.importErr);
+            }
+          }}
+        />
+      ) : null}
+      <footer className="foot">{t.safetyShort}</footer>
+    </div>
+  );
+}
+
+function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <label className="check">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> {label}
+    </label>
+  );
+}
+
+function Sparkline({ points, low, high }: { points: ChartInput["inrs"]; low: number; high: number }) {
+  const series = [...points].filter((p) => p.date).sort((a, b) => a.date.localeCompare(b.date));
+  if (series.length === 0) return null;
+  const w = 320;
+  const h = 84;
+  const min = Math.min(1, low - 0.4, ...series.map((p) => p.inr));
+  const max = Math.max(high + 0.4, ...series.map((p) => p.inr));
+  const x = (i: number) => (series.length === 1 ? w / 2 : (i / (series.length - 1)) * (w - 16) + 8);
+  const y = (v: number) => h - 8 - ((v - min) / (max - min || 1)) * (h - 16);
+  const d = series.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.inr).toFixed(1)}`).join(" ");
+  const yLow = y(low);
+  const yHigh = y(high);
+  return (
+    <svg className="spark" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="INR sparkline">
+      <title>INR sparkline</title>
+      <desc>
+        {series.map((p) => `${p.date} ${p.inr}`).join(", ")}. Target {low} to {high}.
+      </desc>
+      <rect x="0" y={Math.min(yLow, yHigh)} width={w} height={Math.abs(yHigh - yLow)} className="band" />
+      <path d={d} className="line" />
+      {series.map((p, i) => (
+        <circle key={p.date + i} cx={x(i)} cy={y(p.inr)} r="3.2" className={p.inr < low || p.inr > high ? "dot out" : "dot"} />
+      ))}
+    </svg>
+  );
+}
+
+function priorityCopy(t: Copy, result: InferenceResult): { title: string; body: string } {
+  if (result.priority === "emergency") return { title: t.emergency, body: t.emergencyBody };
+  if (result.priority === "priority") return { title: t.priorityBand, body: result.sharp ? t.prioritySharpBody : t.priorityBody };
+  if (result.priority === "soon") return { title: t.soon, body: t.soonBody };
+  if (result.priority === "overdue") return { title: t.overdue, body: t.overdueBody };
+  return { title: t.routine, body: t.routineBody };
+}
+
+function ResultView({
+  t,
+  lang,
+  result,
+  compact = false,
+}: {
+  t: Copy;
+  lang: Lang;
+  result: InferenceResult;
+  compact?: boolean;
+}) {
+  const text = priorityCopy(t, result);
+  const label = (name: string) => FEATURE_LABELS[name]?.[lang] ?? name;
+  const stateName = (id: string) => (id === "sub_therapeutic" ? t.setBelow : id === "supra_therapeutic" ? t.setAbove : t.setIn);
+  return (
+    <div>
+      <div className={`banner banner-${result.priority}`} role={result.priority === "emergency" ? "alert" : "status"}>
+        <p className="eyebrow">{t.priority}</p>
+        <h2>{text.title}</h2>
+        <p>{text.body}</p>
+      </div>
+      <div className="meters">
+        <Meter title={t.clot} p={result.pLow} p0={result.p0Low} p1={result.p1Low} tone="clot" interval={t.interval} />
+        <Meter title={t.bleed} p={result.pHigh} p0={result.p0High} p1={result.p1High} tone="bleed" interval={t.interval} />
+      </div>
+      <p className="set">
+        <span>{t.conformal}</span>
+        <strong>{result.conformalSet.map(stateName).join(" + ")}</strong>
+      </p>
+      {result.uncertain ? <p className="uncertain">{t.uncertain}</p> : null}
+      {result.pastFourWeeks && result.priority !== "emergency" ? <p className="uncertain">{t.pastFourWeeks}</p> : null}
+      <p className={`sense ${result.heightened ? "hot" : ""}`}>
+        <strong>{result.heightened ? t.heightened : t.standard}</strong>
+        <span>
+          {" "}
+          {pct(result.sensitivityP)} ({num(result.sensitivityP0, 2)} to {num(result.sensitivityP1, 2)})
+        </span>
+      </p>
+      {!compact ? <p className="muted">{t.sensitivityNote}</p> : null}
+      {!compact ? (
+        <>
+          <h3>{t.shap}</h3>
+          <Waterfall rows={result.pLow >= result.pHigh ? result.shapLow : result.shapHigh} label={label} />
+          <p className="muted">{t.shapNote}</p>
+          <p className="latency">
+            {t.latency}: {result.latencyMs.toFixed(1)} {t.ms}
+          </p>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function Meter({ title, p, p0, p1, tone, interval }: { title: string; p: number; p0: number; p1: number; tone: string; interval: string }) {
+  return (
+    <article className={`meter ${tone}`}>
+      <h3>{title}</h3>
+      <p className="big">{pct(p, 0)}</p>
+      <div className="track" aria-hidden="true">
+        <span className="range" style={{ left: `${p0 * 100}%`, width: `${Math.max(2, (p1 - p0) * 100)}%` }} />
+        <span className="markpoint" style={{ left: `${p * 100}%` }} />
+      </div>
+      <p className="muted">
+        {interval} {num(p0, 2)} to {num(p1, 2)}
+      </p>
+    </article>
+  );
+}
+
+function Waterfall({ rows, label }: { rows: { name: string; value: number }[]; label: (name: string) => string }) {
+  const max = Math.max(0.2, ...rows.map((row) => Math.abs(row.value)));
+  return (
+    <ul className="waterfall">
+      {rows.map((row) => (
+        <li key={row.name}>
+          <span>{label(row.name)}</span>
+          <span className="barwrap" aria-hidden="true">
+            <span className={row.value >= 0 ? "bar up" : "bar down"} style={{ width: `${(Math.abs(row.value) / max) * 100}%` }} />
+          </span>
+          <span className="val">{row.value >= 0 ? "+" : ""}{row.value.toFixed(2)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function EvidencePanel({ t, evidence }: { t: Copy; evidence: Evidence | null }) {
+  if (!evidence) return <p className="panel">{t.loading}</p>;
+  const b = evidence.modelB;
+  const rows: { name: string; auroc: number | null; prAuc?: number | null; brier?: number; ece?: number | null }[] = [
+    { name: "directional low", ...b.low },
+    { name: "directional high", ...b.high },
+    { name: "fused out of range", ...b.oorDecomposed },
+    { name: "naive heuristic", auroc: b.baselines.naiveHeuristic.auroc },
+    { name: "logistic regression", ...b.baselines.logisticRegression },
+    { name: "direct gradient boosting", ...b.baselines.directGbdt },
+    { name: "mlp 32x16", ...b.baselines.mlp32x16 },
+    { name: "shuffled label null", auroc: b.baselines.shuffledLabelNull.auroc },
+  ];
+  const sim = evidence.simulator;
+  const alleles = evidence.modelA.alleleCounts;
+  return (
+    <section className="panel evidence">
+      <h2>{t.evidence}</h2>
+      <p>{t.evidenceLead}</p>
+      <p className="badges">
+        <span>{t.simBadge}</span>
+        <span>{t.realBadge}</span>
+      </p>
+      <p className="muted">
+        {sim.label}. Patients {sim.nPatients}, transitions {sim.nTransitions}, mean Rosendaal TTR {pct(sim.meanRosendaalTtr)}. Mix: below {pct(sim.fractionSubtherapeutic, 0)}, in range {pct(sim.fractionInRange, 0)}, above {pct(sim.fractionSupratherapeutic, 0)}.
+      </p>
+      <div className="table-wrap">
+        <table>
+          <caption>Held-out simulator metrics</caption>
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>AUROC</th>
+              <th>PR-AUC</th>
+              <th>Brier</th>
+              <th>ECE</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.name}>
+                <th scope="row">{row.name}</th>
+                <td>{num(row.auroc)}</td>
+                <td>{num(row.prAuc)}</td>
+                <td>{num(row.brier)}</td>
+                <td>{num(row.ece)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>{t.mlpNote}</p>
+      <p>
+        Conformal q {num(b.conformal.qHat)}, coverage {pct(b.conformal.empiricalCoverage)}, mean set size {num(b.conformal.averageSetSize, 2)}, multi-state {pct(b.conformal.multiStateFraction)}. TreeSHAP max abs error {b.treeShapMaxAbsError.toExponential(2)}. {b.disclaimer}
+      </p>
+      <Reliability bins={b.reliabilityLow.vennAbers} />
+      <h3>Fairness slices (simulator, out of range)</h3>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Slice</th>
+              <th>n</th>
+              <th>AUROC</th>
+              <th>ECE</th>
+            </tr>
+          </thead>
+          <tbody>
+            {b.fairness.map((row) => (
+              <tr key={row.slice} className={row.auroc !== null && row.auroc < 0.7 ? "hard" : ""}>
+                <th scope="row">{row.slice}</th>
+                <td>{row.n}</td>
+                <td>{num(row.auroc)}</td>
+                <td>{num(row.ece)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h3>Model A, IWPC clinical only</h3>
+      <p>{evidence.modelA.whyClinicalOnlyIsDeployed}</p>
+      <p>
+        Analyzed {evidence.modelA.nAnalyzed} of {evidence.modelA.nWithRecordedDose} rows with a recorded dose. Raw rows committed: {evidence.modelA.rawRowsCommitted ? "yes" : "no"}. Label: {evidence.modelA.label}. Held-out AUROC {num(evidence.modelA.clinicalOnly.auroc)}, ECE {num(evidence.modelA.clinicalOnly.ece)}. Dose-included upper bound AUROC {num(evidence.modelA.withDoseUpperBound.auroc)} (leakage, not deployed).
+      </p>
+      <p className="muted">
+        CYP2C9 counts in the analyzed file (n {alleles.n}): *5 {alleles.cyp2c9_star5}, *6 {alleles.cyp2c9_star6}, *8 {alleles.cyp2c9_star8}, *11 {alleles.cyp2c9_star11}. {alleles.note}
+      </p>
+      <div className="table-wrap">
+        <table>
+          <caption>Ancestry on the held-out clinical model</caption>
+          <thead>
+            <tr>
+              <th>Group</th>
+              <th>n</th>
+              <th>AUROC</th>
+              <th>ECE</th>
+            </tr>
+          </thead>
+          <tbody>
+            {evidence.modelA.ancestryOnClinicalModel.map((row) => (
+              <tr key={row.race}>
+                <th scope="row">{row.race}</th>
+                <td>{row.n}</td>
+                <td>{num(row.auroc)}</td>
+                <td>{num(row.ece)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h3>eICU demo stress test</h3>
+      <p>
+        {evidence.eicuDemo.database}. {evidence.eicuDemo.setting}. Status {evidence.eicuDemo.status}. Stays {evidence.eicuDemo.nStays}, pairs {evidence.eicuDemo.nPairs}, mean gap {num(evidence.eicuDemo.meanGapDays, 2)} days. Out-of-range AUROC {num(evidence.eicuDemo.oor.auroc)}. Mean conformal set size {num(evidence.eicuDemo.meanConformalSetSize, 2)}, multi-state {pct(evidence.eicuDemo.multiStateFraction)}.
+      </p>
+      <p className="muted">{evidence.eicuDemo.imputation}</p>
+      <h3>Training gates</h3>
+      <ul>
+        {evidence.gates.map((gate) => (
+          <li key={gate.name}>
+            {gate.passed ? "pass" : "fail"} {gate.name}: {gate.detail}
+          </li>
+        ))}
+      </ul>
+      <h3>{t.cannot}</h3>
+      <ul>
+        <li>{t.cannotDose}</li>
+        <li>{t.cannotRecords}</li>
+        <li>{t.cannotGenetics}</li>
+        <li>{t.cannotTransport}</li>
+      </ul>
+    </section>
+  );
+}
+
+function Reliability({ bins }: { bins: { lo: number; hi: number; n: number; confidence: number; observed: number }[] }) {
+  const used = bins.filter((bin) => bin.n > 0);
+  const w = 280;
+  const h = 180;
+  const pad = 28;
+  const x = (v: number) => pad + v * (w - pad * 2);
+  const y = (v: number) => h - pad - v * (h - pad * 2);
+  return (
+    <figure>
+      <figcaption>Reliability, clot-drift model after Venn-ABERS, held-out visits</figcaption>
+      <svg viewBox={`0 0 ${w} ${h}`} className="reli" role="img">
+        <title>Reliability diagram</title>
+        <line x1={pad} y1={h - pad} x2={w - pad} y2={pad} className="diag" />
+        {used.map((bin) => (
+          <circle key={bin.lo} cx={x(bin.confidence)} cy={y(bin.observed)} r={4 + Math.sqrt(bin.n) / 8} className="rel" />
+        ))}
+      </svg>
+    </figure>
+  );
+}
+
+function Book({
+  t,
+  lang,
+  chart,
+  result,
+  onErase,
+  onImport,
+}: {
+  t: Copy;
+  lang: Lang;
+  chart: ChartInput;
+  result: InferenceResult | null;
+  onErase: () => void;
+  onImport: (text: string) => void;
+}) {
+  const text = result ? priorityCopy(t, result) : null;
+  const csv = ["date,inr", ...[...chart.inrs].sort((a, b) => a.date.localeCompare(b.date)).map((row) => `${csvCell(row.date)},${csvCell(row.inr)}`)].join("\n");
+  return (
+    <section className="panel book" id="print-card">
+      <h2>{t.book}</h2>
+      <p>{t.guideLead}</p>
+      <p className="safety">{t.safety}</p>
+      {text ? (
+        <div className={`banner banner-${result?.priority}`}>
+          <h3>{text.title}</h3>
+          <p>{text.body}</p>
+        </div>
+      ) : null}
+      <p>
+        {t.age} {chart.age}. {chart.female ? t.female : t.male}. {t.dose} {chart.weeklyDoseMg} mg. {t.ttr}:{" "}
+        {result?.ttr === null || result?.ttr === undefined ? t.needTwo : `${(result.ttr * 100).toFixed(0)}%`}.
+      </p>
+      <ul>
+        {[...chart.inrs]
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .map((row) => (
+            <li key={row.date + row.inr}>
+              {row.date}: INR {row.inr}
+            </li>
+          ))}
+      </ul>
+      <h3>{t.foods}</h3>
+      <p>{t.foodBody}</p>
+      <p className="muted">{lang === "am" ? copy.en.foodBody : copy.am.foodBody}</p>
+      <div className="row-actions">
+        <button type="button" onClick={() => window.print()}>
+          {t.print}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const blob = new Blob([exportJson(chart)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "wesendrift-chart.json";
+            a.click();
+            URL.revokeObjectURL(url);
+          }}
+        >
+          {t.export}
+        </button>
+        <label className="file">
+          {t.import}
+          <input
+            type="file"
+            accept="application/json"
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              onImport(await file.text());
+            }}
+          />
+        </label>
+        <button type="button" className="danger" onClick={onErase}>
+          {t.erase}
+        </button>
+      </div>
+      <pre className="csv">{csv}</pre>
+    </section>
+  );
+}

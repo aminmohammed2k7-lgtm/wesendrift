@@ -398,7 +398,7 @@ export function WesenApp() {
         <div className="brand">
           <span className="mark" aria-hidden="true" />
           <div>
-            <p className="brand-name">
+            <h1 className="brand-name">
               {t.brand}{" "}
               {lang === "am" ? (
                 <span className="brand-am" lang="en">
@@ -409,7 +409,7 @@ export function WesenApp() {
                   {t.brandMark}
                 </span>
               )}
-            </p>
+            </h1>
             <p className="tag">{t.tagline}</p>
           </div>
         </div>
@@ -1068,7 +1068,7 @@ function LoadingPanel({
   onRetry?: () => void;
 }) {
   return (
-    <section className="panel skeleton" role="status">
+    <section className="panel skeleton" role="status" aria-busy={failed ? undefined : true}>
       <p>{label}</p>
       {failed && onRetry ? (
         <button type="button" onClick={onRetry}>
@@ -1354,6 +1354,7 @@ function Book({
   onImport: (text: string) => void;
 }) {
   const text = result ? priorityCopy(t, result) : null;
+  const [armErase, setArmErase] = useState(false);
   const site = valveSiteOf(chart);
   const band = targetsFor(site);
   const report = ttrReport(chart.inrs, band.low, band.high, chart.asOf);
@@ -1423,10 +1424,32 @@ function Book({
             }}
           />
         </label>
-        <button type="button" className="danger" onClick={onErase}>
-          {t.erase}
+        <button
+          type="button"
+          className={armErase ? "danger armed" : "danger"}
+          aria-describedby={armErase ? "erase-hint" : undefined}
+          onClick={() => {
+            if (!armErase) {
+              setArmErase(true);
+              return;
+            }
+            setArmErase(false);
+            onErase();
+          }}
+        >
+          {armErase ? t.eraseNow : t.erase}
         </button>
+        {armErase ? (
+          <button type="button" onClick={() => setArmErase(false)}>
+            {t.eraseCancel}
+          </button>
+        ) : null}
       </div>
+      {armErase ? (
+        <p id="erase-hint" className="field-err" role="status">
+          {t.eraseHint}
+        </p>
+      ) : null}
       {chart.inrs.length === 0 ? <p id="export-held" className="field-err">{t.exportHeld}</p> : null}
       <pre className="csv">{csv}</pre>
     </section>

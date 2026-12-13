@@ -138,6 +138,7 @@ npm run dev
 npm run typecheck
 npm run lint
 npm test
+PYTHONPATH=. pytest tests/python -q
 npm run build
 ```
 

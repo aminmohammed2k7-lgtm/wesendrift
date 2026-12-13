@@ -91,6 +91,12 @@ async function audit(browser, width, height) {
     await page.keyboard.press("Home");
     await page.getByRole("tab", { name: "Chart", selected: true }).waitFor();
   }
+  await page.getByRole("heading", { level: 1 }).waitFor();
+  await page.getByRole("tab", { name: "Yellow book" }).click();
+  await page.getByRole("button", { name: "Erase local chart" }).click();
+  await page.getByText("This deletes the chart saved on this device.").waitFor();
+  await page.getByRole("button", { name: "Keep the chart" }).click();
+  await page.getByText("This deletes the chart saved on this device.").waitFor({ state: "hidden" });
   await page.close();
   assert.deepEqual(errors, [], `console errors at ${width}x${height}: ${errors.join("\n")}`);
   assert.deepEqual(missing, [], `404s at ${width}x${height}: ${missing.join("\n")}`);

@@ -117,6 +117,10 @@ button:not(:disabled),
   margin: 0;
 }
 
+.wd-am .brand-name {
+  letter-spacing: 0;
+}
+
 .brand-am {
   color: var(--teal);
 }
@@ -152,7 +156,6 @@ small,
 .tabs button,
 .case,
 .row-actions button,
-.file,
 .log-head button {
   border: 1px solid var(--border-control);
   background: var(--card);
@@ -730,13 +733,66 @@ td {
   border-radius: 8px;
 }
 
+.file {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  border: 1px solid var(--border-control);
+  background: var(--card);
+  border-radius: 14px;
+  padding: 8px 12px;
+  min-height: 44px;
+}
+
 .file input {
   display: block;
-  margin-top: 6px;
+  width: auto;
+  max-width: 100%;
+  font-size: 0.85rem;
+}
+
+.file:hover {
+  background: #f5ece0;
 }
 
 .danger {
   color: var(--crimson);
+}
+
+.danger.armed {
+  background: #f8e4e4;
+  border-color: #a93a3a;
+}
+
+.error-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.error-shell h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.error-shell button {
+  min-height: 44px;
+  border: 1px solid var(--border-control);
+  background: var(--card);
+  border-radius: 999px;
+  padding: 8px 16px;
+}
+
+.error-shell button:hover {
+  background: #f5ece0;
 }
 
 .eyebrow {

@@ -229,6 +229,9 @@ test("amharic covers the four tabs and the same keys as english", () => {
   }
   assert.deepEqual(Object.keys(copy.en).sort(), Object.keys(copy.am).sort());
   assert.match(copy.en.nullFurther, /further label permutations/);
+  assert.doesNotMatch(copy.en.apply, /left/);
+  assert.doesNotMatch(copy.am.apply, /ግራ/);
+  assert.notEqual(copy.en.eraseNow, copy.am.eraseNow);
   assert.equal(copy.en.atCut, "at");
   assert.notEqual(copy.am.atCut, copy.en.atCut);
   assert.notEqual(copy.am.fairTitle, copy.en.fairTitle);

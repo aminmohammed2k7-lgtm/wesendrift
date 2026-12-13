@@ -18,11 +18,11 @@ Emergency symptoms (prolonged bleeding, black stool, red urine, coughing or vomi
 
 Two scikit-learn gradient-boosted classifiers, 50 trees each, learning rate 0.06, seed 20261216. Features are the 23 leakage-free fields listed in [ml/features.py](ml/features.py). Leaf values in the exported JSON are already multiplied by the learning rate. The browser walks the same trees.
 
-Training data: mechanistic simulator, 2,000 synthetic patients, 12,000 transitions, patient-level 60/20/20 split with zero patient overlap. Mean patient Rosendaal TTR on that draw is 0.316. Class mix is about 50 percent sub-therapeutic, 28 percent in range, 22 percent supra-therapeutic. The label is the next simulated INR class, not a clinic chart.
+Training data: mechanistic simulator, 2,000 synthetic patients, 12,000 transitions, patient-level 60/20/20 split with zero patient overlap. Mean patient Rosendaal TTR on that draw is 0.316. Class mix is about 50% sub-therapeutic, 28% in range, 22% supra-therapeutic. The label is the next simulated INR class, not a clinic chart.
 
 Calibration: Inductive Venn-ABERS (Vovk and Petej) fit on the calibration patients. The browser interpolates the exported knots on the sigmoid of the margin, then uses p = p1 / (1 - p0 + p1).
 
-Conformal: split conformal on the calibration scores, alpha 0.10. Class order is sub_therapeutic, in_range, supra_therapeutic. A class stays in the set when 1 - p is at most qHat. Committed qHat is 0.787 and empirical coverage on the test patients is 0.895. Mean set size is 1.69. About 61 percent of test sets contain more than one class.
+Conformal: split conformal on the calibration scores, alpha 0.10. Class order is sub_therapeutic, in_range, supra_therapeutic. A class stays in the set when 1 - p is at most qHat. Committed qHat is 0.787 and empirical coverage on the test patients is 0.895. Mean set size is 1.69. About 61% of test sets contain more than one class.
 
 Priority rule, after the red-flag override: priority if P(out of range) is at least 0.65, or either direction is at least 0.45, or a valve patient has P(low) at least 0.35. When the strongest of those probabilities is at least 0.80 the window text says 2 to 4 days, otherwise 3 to 7 days. Soon if P(out of range) is at least 0.40 and below 0.65, or the set is multi-state and the gap exceeds 35 days. Routine only when P(out of range) is below 0.40, the set is exactly in range, and the gap is at most 28 days. If none of those fire and the gap is already over 28 days, the band is overdue. Any other leftover case is soon. A gap over 28 days also prints a reminder even when a higher band already fired.
 

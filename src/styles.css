@@ -76,7 +76,8 @@ button:not(:disabled),
   z-index: 5;
 }
 
-.skip:focus {
+.skip:focus,
+.skip:focus-visible {
   top: 8px;
 }
 
@@ -182,10 +183,77 @@ small,
 }
 
 .safety {
-  margin: 16px 0;
-  padding: 12px 14px;
+  margin: 12px 0;
+  padding: 10px 12px;
   background: #fff6ea;
   border-left: 4px solid var(--amber);
+}
+
+.scope {
+  margin: 0 0 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+.scope summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.status-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0 0;
+  min-height: 44px;
+}
+
+.status-line button,
+.remove-inr {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+
+.eth-date,
+.hint {
+  display: block;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.hint {
+  margin: 0 0 8px 1.6rem;
+}
+
+.ttr-block {
+  margin-top: 4px;
+}
+
+.ttr-badge {
+  display: inline-block;
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #f6e2c4;
+  color: #5a3206;
+}
+
+.rule-list {
+  margin: 6px 0 0;
+  padding-left: 1.1rem;
+}
+
+.rule-card {
+  padding: 10px 12px;
 }
 
 .kpis {
@@ -496,7 +564,9 @@ select {
 .tabs button:hover,
 .case:hover,
 .log-head button:hover,
-.row-actions button:hover {
+.row-actions button:hover,
+.status-line button:hover,
+.remove-inr:hover {
   border-color: var(--teal);
 }
 
@@ -570,6 +640,16 @@ td {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   font-size: 0.75rem;
+}
+
+@media (min-width: 861px) {
+  .layout .intake {
+    order: 1;
+  }
+
+  .layout .result {
+    order: 2;
+  }
 }
 
 @media (max-width: 860px) {

@@ -36,12 +36,15 @@ export type Bundle = {
 
 export type InrPoint = { date: string; inr: number };
 
+export type ValveSite = "mitral" | "aortic" | "none";
+
 export type ChartInput = {
   age: number;
   female: boolean;
   weightKg: number;
   heightCm: number;
   indicationValve: boolean;
+  valveSite?: ValveSite;
   monthsOnWarfarin: number;
   weeklyDoseMg: number;
   comorbidityCount: number;
@@ -96,6 +99,7 @@ export type InferenceResult = {
 };
 
 const DAY = 86400000;
+export const ROSENDAAL_MAX_GAP_DAYS = 56;
 
 export function utcDay(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);
@@ -106,14 +110,61 @@ export function daysBetween(earlier: string, later: string): number {
   return (utcDay(later) - utcDay(earlier)) / DAY;
 }
 
-export function rosendaalTtr(points: InrPoint[], low: number, high: number): number | null {
-  const series = [...points].filter((p) => Number.isFinite(p.inr)).sort((a, b) => utcDay(a.date) - utcDay(b.date));
-  if (series.length < 2) return null;
+export function inrIssue(inr: number): "missing" | "high" | null {
+  if (!Number.isFinite(inr) || inr <= 0) return "missing";
+  if (inr > 15) return "high";
+  return null;
+}
+
+export function valveSiteOf(input: { indicationValve: boolean; valveSite?: ValveSite }): ValveSite {
+  if (input.valveSite === "mitral" || input.valveSite === "aortic" || input.valveSite === "none") return input.valveSite;
+  return input.indicationValve ? "mitral" : "none";
+}
+
+export function targetsFor(site: ValveSite): { low: number; high: number; mid: number } {
+  return site === "mitral" ? { low: 2.5, high: 3.5, mid: 3 } : { low: 2, high: 3, mid: 2.5 };
+}
+
+export function targets(valve: boolean): { low: number; high: number; mid: number } {
+  return targetsFor(valve ? "mitral" : "none");
+}
+
+function sortedInrs(points: InrPoint[]): InrPoint[] {
+  return [...points]
+    .filter((p) => p.date && inrIssue(p.inr) === null)
+    .sort((a, b) => utcDay(a.date) - utcDay(b.date));
+}
+
+export type TtrReport = {
+  ttr: number | null;
+  excludedGaps: number;
+  firstDate: string | null;
+  lastDate: string | null;
+  openDays: number | null;
+};
+
+export function ttrReport(points: InrPoint[], low: number, high: number, asOf?: string): TtrReport {
+  const series = sortedInrs(points);
+  if (series.length < 2) {
+    const only = series[0];
+    return {
+      ttr: null,
+      excludedGaps: 0,
+      firstDate: only?.date ?? null,
+      lastDate: only?.date ?? null,
+      openDays: only && asOf ? Math.max(0, daysBetween(only.date, asOf)) : null,
+    };
+  }
   let numer = 0;
   let denom = 0;
+  let excludedGaps = 0;
   for (let i = 0; i < series.length - 1; i++) {
     const dt = daysBetween(series[i].date, series[i + 1].date);
     if (dt <= 0) continue;
+    if (dt > ROSENDAAL_MAX_GAP_DAYS) {
+      excludedGaps += 1;
+      continue;
+    }
     const a = series[i].inr;
     const b = series[i + 1].inr;
     let frac = 0;
@@ -126,7 +177,47 @@ export function rosendaalTtr(points: InrPoint[], low: number, high: number): num
     numer += frac * dt;
     denom += dt;
   }
-  return denom > 0 ? numer / denom : null;
+  const last = series[series.length - 1];
+  return {
+    ttr: denom > 0 ? numer / denom : null,
+    excludedGaps,
+    firstDate: series[0].date,
+    lastDate: last.date,
+    openDays: asOf ? Math.max(0, daysBetween(last.date, asOf)) : null,
+  };
+}
+
+export function rosendaalTtr(points: InrPoint[], low: number, high: number): number | null {
+  return ttrReport(points, low, high).ttr;
+}
+
+export type RuleCode = "emergency" | "no-inr" | "invalid-inr" | "below" | "above" | "long-gap" | "trigger" | "steady";
+
+export function ruleCodes(input: ChartInput): RuleCode[] {
+  if (input.redFlags.length > 0) return ["emergency"];
+  const series = sortedInrs(input.inrs);
+  if (series.length === 0) return input.inrs.some((p) => inrIssue(p.inr)) ? ["invalid-inr"] : ["no-inr"];
+  const site = valveSiteOf(input);
+  const band = targetsFor(site);
+  const last = series[series.length - 1];
+  const days = Math.max(0, daysBetween(last.date, input.asOf));
+  const codes: RuleCode[] = [];
+  if (input.inrs.some((p) => inrIssue(p.inr))) codes.push("invalid-inr");
+  if (last.inr < band.low) codes.push("below");
+  else if (last.inr > band.high) codes.push("above");
+  if (days > 28) codes.push("long-gap");
+  if (
+    input.rifampicin ||
+    input.amiodarone ||
+    input.cypInhibitor ||
+    input.enzymeInducer ||
+    input.missedDoses7d > 0 ||
+    input.nsaid
+  ) {
+    codes.push("trigger");
+  }
+  if (codes.length === 0) codes.push("steady");
+  return codes;
 }
 
 function stdev(values: number[]): number {
@@ -136,13 +227,10 @@ function stdev(values: number[]): number {
   return Math.sqrt(v);
 }
 
-export function targets(valve: boolean): { low: number; high: number; mid: number } {
-  return valve ? { low: 2.5, high: 3.5, mid: 3 } : { low: 2, high: 3, mid: 2.5 };
-}
-
 export function modelBFeatures(input: ChartInput): { names: string[]; values: number[]; daysSinceLast: number } {
-  const { low, high, mid } = targets(input.indicationValve);
-  const series = [...input.inrs].filter((p) => p.date && Number.isFinite(p.inr)).sort((a, b) => utcDay(a.date) - utcDay(b.date));
+  const site = valveSiteOf(input);
+  const { low, high, mid } = targetsFor(site);
+  const series = sortedInrs(input.inrs);
   const last = series[series.length - 1];
   const prevInr = last ? last.inr : mid;
   const daysSinceLast = last ? Math.max(0, daysBetween(last.date, input.asOf)) : 28;
@@ -161,7 +249,7 @@ export function modelBFeatures(input: ChartInput): { names: string[]; values: nu
     input.age,
     input.female ? 1 : 0,
     input.weightKg,
-    input.indicationValve ? 1 : 0,
+    site === "none" ? 0 : 1,
     input.monthsOnWarfarin,
     input.weeklyDoseMg,
     input.comorbidityCount,
@@ -174,7 +262,7 @@ export function modelBFeatures(input: ChartInput): { names: string[]; values: nu
     series.length,
     daysSinceLast,
     input.rifampicin ? 1 : 0,
-    input.cypInhibitor ? 1 : 0,
+    input.cypInhibitor || input.amiodarone ? 1 : 0,
     input.nsaid ? 1 : 0,
     input.missedDoses7d,
     input.vitkShift,
@@ -211,14 +299,15 @@ export function modelBFeatures(input: ChartInput): { names: string[]; values: nu
 }
 
 export function modelAFeatures(input: ChartInput): number[] {
+  const site = valveSiteOf(input);
   return [
     input.age,
     input.female ? 1 : 0,
     input.weightKg,
     input.heightCm,
-    input.indicationValve ? 1 : 0,
+    site === "none" ? 0 : 1,
     input.amiodarone ? 1 : 0,
-    input.enzymeInducer ? 1 : 0,
+    input.enzymeInducer || input.rifampicin ? 1 : 0,
   ];
 }
 
@@ -432,7 +521,8 @@ export function infer(bundle: Bundle, input: ChartInput): InferenceResult {
   const ax = modelAFeatures(input);
   const sens = ensembleShap(bundle.modelA_iwpcSensitivity, ax);
   const vA = venn(bundle.modelA_iwpcSensitivity.vennAbers, sigmoid(sens.margin));
-  const { low: tLow, high: tHigh } = targets(input.indicationValve);
+  const site = valveSiteOf(input);
+  const { low: tLow, high: tHigh } = targetsFor(site);
   const pOor = Math.min(1, vLow.p + vHigh.p);
   const decision = decidePriority({
     redFlags: input.redFlags,
@@ -440,7 +530,7 @@ export function infer(bundle: Bundle, input: ChartInput): InferenceResult {
     pHigh: vHigh.p,
     pOor,
     set,
-    valve: input.indicationValve,
+    valve: site !== "none",
     daysSinceLast: built.daysSinceLast,
   });
   const ended = typeof performance !== "undefined" ? performance.now() : started;
@@ -467,7 +557,7 @@ export function infer(bundle: Bundle, input: ChartInput): InferenceResult {
     sensitivityP1: vA.p1,
     heightened: vA.p >= 0.55,
     sensitivityShap: topShap(bundle.modelA_iwpcSensitivity.featureNames, sens.phi),
-    ttr: rosendaalTtr(input.inrs, tLow, tHigh),
+    ttr: ttrReport(input.inrs, tLow, tHigh, input.asOf).ttr,
     targetLow: tLow,
     targetHigh: tHigh,
     daysSinceLast: built.daysSinceLast,
@@ -493,7 +583,7 @@ export const FEATURE_LABELS: Record<string, { en: string; am: string }> = {
   n_prior_inrs: { en: "Number of recorded INRs", am: "የተመዘገቡ INR" },
   days_since_last: { en: "Days since last INR", am: "ካለፈው INR ቀናት" },
   rifampicin: { en: "Rifampicin (anti-TB)", am: "ሪፋምፒሲን (የቲቢ መድኃኒት)" },
-  cyp_inhibitor: { en: "CYP inhibitor (antibiotic or amiodarone)", am: "የጉበት ኢንዛይም ማገድ" },
+  cyp_inhibitor: { en: "Short-acting CYP inhibitor", am: "አጭር ጊዜ የCYP ማገድ" },
   nsaid_antiplatelet: { en: "NSAID or aspirin", am: "አስፕሪን ወይም NSAID" },
   missed_doses_7d: { en: "Missed doses in 7 days", am: "ባለፉት 7 ቀናት ያመለጡ መጠኖች" },
   vitk_shift: { en: "Vitamin K shift (gomen or fasting)", am: "የቫይታሚን ኬ ለውጥ (ጎመን ወይም ጾም)" },

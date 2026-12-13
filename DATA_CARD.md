@@ -16,7 +16,7 @@ WesenDrift uses three sources. Only one of them trains the drift model, and that
 - License of the generator: MIT
 - Honesty: this is not an Ethiopian hospital cohort. The evidence file says "mechanistic simulation, not clinic records."
 
-The generator is a compact exposure and INR noise model tuned so mean TTR falls in the 31 to 38 percent band reported by Ethiopian hospital series. It is not a patient-level copy of those papers.
+The generator is a compact exposure and INR noise model tuned so mean TTR falls in the 31% to 38% band reported by Ethiopian hospital series. It is not a patient-level copy of those papers.
 
 ## 2. IWPC, Model A only
 
@@ -24,7 +24,7 @@ The generator is a compact exposure and INR noise model tuned so mean TTR falls 
 - Rows with a recorded dose: 6,037
 - Rows analyzed after dropping missing age or gender: 5,996 (41 dropped)
 - Label: sensitive if the recorded stable weekly dose is at most 21 mg
-- Split: patient hash, about 64 percent fit, 16 percent calibration, 20 percent test
+- Split: patient hash, about 64% fit, 16% calibration, 20% test
 - Deployed features: age, sex, weight, height, valve indication, amiodarone, enzyme inducer
 - Held-out clinical-only AUROC: 0.7477 (n 1,215)
 - With-dose model AUROC: 1.0 (circular, not deployed)

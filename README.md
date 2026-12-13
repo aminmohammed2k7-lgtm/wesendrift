@@ -4,6 +4,25 @@
 
 Offline bilingual INR drift triage for Ethiopian rheumatic heart and valve clinics. It ranks the next lab recheck. It does not choose a warfarin dose.
 
+## Problem statement
+
+Valve and rheumatic-heart clinics in Ethiopia often wait a long time between INR labs. Teka et al., 2026, reported a mean TTR of 34.5% across 6 Ethiopian hospital studies (n=2,022). A separate figure in that paper, the pooled share of patients with TTR at or above 65%, was 34.3%. Fenta et al., 2017, reviewing 2011 to 2012 charts at Tikur Anbessa Specialized Hospital, reported a mean INR interval of 62.9 days and 29.0% of time in range. That 29.0% figure is not a Rosendaal TTR. WesenDrift is a bilingual card that asks which lab to repeat next. It is not a dosing tool and not a medical device.
+
+## Mechanistic simulator assumptions
+
+The drift model trains only on [ml/simulate_ethiopian_cohort.py](ml/simulate_ethiopian_cohort.py) (seed 20261216, 2,000 synthetic patients, 6 visits). Those assumptions are generator choices, not hospital measurements:
+
+- INR is a Hill function of a latent exposure plus noise, clipped from 1.0 to 8.5.
+- Clearance scales with weight and age. Two latent flags (VKORC1 D36Y, reduced CYP2C9) change clearance and are not model inputs.
+- Valve visits use a target of 2.5 to 3.5. Other visits use 2.0 to 3.0.
+- Rural gaps are drawn longer (lognormal around 62 days). Other gaps are shorter.
+- Rifampicin multiplies exposure by 0.55. A CYP inhibitor multiplies it by 1.55. Missed doses, vitamin K food, herbs, illness, NSAID use, and a clinician dose change shift exposure by the factors in the generator.
+- The label is the next simulated INR class. That next INR is not a feature.
+
+## Synthetic metrics are not Ethiopian hospital data
+
+The table in Held-out metrics is the simulator test split in [public/models/evidence-v1.json](public/models/evidence-v1.json). Mean Rosendaal TTR 0.316 is the generator, not the 34.5% hospital mean from Teka et al. Do not read AUROC, conformal coverage, or the fairness slices as clinic performance. Model A is the IWPC clinical-only sensitivity badge. The eICU demo is a US intensive-care stress test. Its out-of-range AUROC is 0.434.
+
 ## Judge quick start
 
 1. Open [https://wesendrift.vercel.app/](https://wesendrift.vercel.app/).
@@ -24,7 +43,7 @@ These figures are the committed training run, not a planning target.
 | Logistic regression out-of-range | 0.645 |
 | Direct gradient-boosted out-of-range | 0.695 |
 | Shuffled-label null | 0.533 |
-| Conformal coverage (target 90 percent) | 0.895 |
+| Conformal coverage (target 90%) | 0.895 |
 | TreeSHAP additivity error | 1.33e-15 |
 | Model A clinical-only AUROC | 0.748 |
 | Model A with dose (not deployed) | 1.0 |
@@ -39,7 +58,7 @@ A small neural net beats the fused out-of-range score. Triage still uses the two
 Open the app and load one of the four clinic cards:
 
 1. Mechanical valve, rifampicin, and more gomen. The card should lean sub-therapeutic.
-2. Atrial fibrillation with a CYP inhibitor, fever, and herbs. The card should lean supra-therapeutic.
+2. Atrial fibrillation with amiodarone, fever, and herbs. The card should lean supra-therapeutic.
 3. Mechanical valve with opposing drugs and a 68 day gap. The conformal set should contain more than one state.
 4. Black stool plus vomiting blood. The banner should say seek urgent hospital care today, even if the model is calm.
 
@@ -56,6 +75,10 @@ Switch language with EN / አማርኛ. The what-if panel changes missed doses, 
 WesenDrift is decision support and education. It is not a medical device and not a dosing tool. It never recommends a warfarin dose. A checked red-flag symptom bypasses the model and asks for urgent hospital care.
 
 The live app runs entirely in the browser. Chart data stays in IndexedDB on the device. There is no model server and no API key.
+
+## Offline architecture
+
+Production builds register `/sw.js` on the same origin only. The worker precaches `/`, the model JSON, and the evidence JSON, then stores later same-origin GET responses so a later load can reuse them. `connect-src` stays `'self'`, so inference does not call a model server. The dev server does not register the worker. This file does not claim an airplane-mode reload; that needs a production offline reload after the worker has controlled the page.
 
 Two models, no large language model.
 
@@ -80,7 +103,10 @@ node --experimental-strip-types --test src/wesendrift/parity.test.ts src/ml/pari
 
 `warfit-learn` is GPL and is not a dependency. See [ml/requirements-optional.txt](ml/requirements-optional.txt).
 
-## Develop
+## Run and test
+
+`npm run build` does not need a database.
+
 
 ```bash
 npm install

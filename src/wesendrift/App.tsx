@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
+import { formatEthiopian } from "./calendar.ts";
 import { demoCases, RED_FLAGS, type DemoCase } from "./cases.ts";
 import {
   FEATURE_LABELS,
   infer,
-  rosendaalTtr,
-  targets,
+  ruleCodes,
+  ttrReport,
+  valveSiteOf,
+  targetsFor,
   type Bundle,
   type ChartInput,
   type InferenceResult,
+  type RuleCode,
+  type ValveSite,
 } from "./engine.ts";
 import { copy, type Copy, type Lang } from "./i18n.ts";
 import { csvCell, exportJson, loadChart, parseImport, saveChart, wipeChart } from "./storage.ts";
@@ -108,12 +113,75 @@ function shiftGap(input: ChartInput, days: number): ChartInput {
   return { ...input, asOf: addDays(last.date, Math.max(0, Math.round(days))) };
 }
 
+function dualDate(iso: string, lang: Lang): string {
+  const eth = formatEthiopian(iso, lang);
+  if (!eth) return iso;
+  return lang === "am" ? `${eth} (${iso})` : `${iso} (${eth})`;
+}
+
+const RULE_KEY: Record<RuleCode, keyof Copy> = {
+  emergency: "ruleEmergency",
+  "no-inr": "ruleNoInr",
+  "invalid-inr": "ruleInvalid",
+  below: "ruleBelow",
+  above: "ruleAbove",
+  "long-gap": "ruleLong",
+  trigger: "ruleTrigger",
+  steady: "ruleSteady",
+};
+
+function RuleCard({ t, codes, alert }: { t: Copy; codes: RuleCode[]; alert: boolean }) {
+  const emergency = codes.includes("emergency");
+  return (
+    <div className={`banner rule-card ${emergency ? "banner-emergency" : "banner-soon"}`} role={alert ? "alert" : undefined}>
+      <p className="eyebrow">{t.ruleTitle}</p>
+      <ul className="rule-list">
+        {codes.map((code) => (
+          <li key={code}>{t[RULE_KEY[code]]}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function TtrBlock({ t, lang, report }: { t: Copy; lang: Lang; report: ReturnType<typeof ttrReport> }) {
+  const span =
+    report.firstDate && report.lastDate ? `${dualDate(report.firstDate, lang)} to ${dualDate(report.lastDate, lang)}` : "";
+  const pctText = report.ttr === null ? "" : `${(report.ttr * 100).toFixed(0)}%`;
+  return (
+    <div className="ttr-block">
+      {report.ttr !== null ? (
+        <p className="ttr">
+          {t.ttrHist} ({span}): {pctText}.
+        </p>
+      ) : report.excludedGaps > 0 ? (
+        <p className="ttr">{t.ttrNoneLeft}</p>
+      ) : (
+        <p className="ttr">{t.needTwo}</p>
+      )}
+      {report.openDays !== null && report.openDays > 0 ? (
+        <p className="muted">
+          {report.openDays} {report.openDays === 1 ? t.ttrOpenOne : t.ttrOpenCount}
+        </p>
+      ) : null}
+      {report.excludedGaps === 1 ? <p className="ttr-badge">{t.ttrExcludedOne}</p> : null}
+      {report.excludedGaps > 1 ? (
+        <p className="ttr-badge">
+          {report.excludedGaps} {t.ttrExcludedMany}
+        </p>
+      ) : null}
+      <p className="muted">{t.ethiopiaTtr}</p>
+    </div>
+  );
+}
+
 export function WesenApp() {
   const [lang, setLang] = useState<Lang>("en");
   const [tab, setTab] = useState<"chart" | "whatif" | "evidence" | "book">("chart");
   const [bundle, setBundle] = useState<Bundle | null>(null);
   const [evidence, setEvidence] = useState<Evidence | null>(null);
-  const [loadError, setLoadError] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadTick, setLoadTick] = useState(0);
   const [chart, setChart] = useState<ChartInput>(demoCases[0].input);
   const [activeCase, setActiveCase] = useState(demoCases[0].id);
   const [note, setNote] = useState("");
@@ -141,7 +209,13 @@ export function WesenApp() {
   }, []);
 
   useEffect(() => {
+    if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
+    setLoadFailed(false);
     Promise.all([fetch("/models/wesendrift-v1.json"), fetch("/models/evidence-v1.json")])
       .then(async ([modelRes, evidenceRes]) => {
         if (!modelRes.ok || !evidenceRes.ok) throw new Error("missing");
@@ -153,8 +227,15 @@ export function WesenApp() {
         }
       })
       .catch(() => {
-        if (!cancelled) setLoadError(t.loadErr);
+        if (!cancelled) setLoadFailed(true);
       });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadTick]);
+
+  useEffect(() => {
+    let cancelled = false;
     loadChart()
       .then((saved) => {
         if (cancelled) return;
@@ -178,8 +259,6 @@ export function WesenApp() {
     return () => {
       cancelled = true;
     };
-    // Initial load only. t.loadErr is static enough for the error string in either language.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -219,8 +298,14 @@ export function WesenApp() {
     setChart((current) => ({ ...current, ...partial }));
   }
 
-  const band = targets(chart.indicationValve);
-  const ttr = rosendaalTtr(chart.inrs, band.low, band.high);
+  function setSite(site: ValveSite) {
+    patch({ valveSite: site, indicationValve: site !== "none" });
+  }
+
+  const site = valveSiteOf(chart);
+  const band = targetsFor(site);
+  const ttr = ttrReport(chart.inrs, band.low, band.high, chart.asOf);
+  const codes = ruleCodes(chart);
 
   return (
     <div className={`wd ${lang === "am" ? "wd-am" : ""}`}>
@@ -239,13 +324,12 @@ export function WesenApp() {
         </div>
         <div className="top-actions">
           <p className={`pill ${online ? "pill-on" : "pill-off"}`}>{online ? t.online : t.offlineNow}</p>
-          <p className="pill">{t.offline}</p>
           <p className="pill pill-warn">{t.nonDosing}</p>
           <div className="lang" role="group" aria-label="Language">
-            <button type="button" className={lang === "en" ? "on" : ""} aria-pressed={lang === "en"} onClick={() => setLang("en")}>
+            <button type="button" lang="en" className={lang === "en" ? "on" : ""} aria-pressed={lang === "en"} aria-label="English" onClick={() => setLang("en")}>
               EN
             </button>
-            <button type="button" className={lang === "am" ? "on" : ""} aria-pressed={lang === "am"} onClick={() => setLang("am")}>
+            <button type="button" lang="am" className={lang === "am" ? "on" : ""} aria-pressed={lang === "am"} aria-label="Amharic" onClick={() => setLang("am")}>
               አማርኛ
             </button>
           </div>
@@ -253,10 +337,11 @@ export function WesenApp() {
       </header>
 
       <p className="safety" role="note">
-        {t.safety}
+        {t.safetyBanner}
       </p>
-
-      <section className="kpis" aria-label={t.cited}>
+      <details className="scope">
+        <summary>{t.scopeSummary}</summary>
+        <p>{t.scopeBody}</p>
         <p className="kpi-note">{t.kpiNote}</p>
         <div className="kpi-row">
           <article>
@@ -269,10 +354,10 @@ export function WesenApp() {
           </article>
           <article>
             <strong>{t.kpiZero}</strong>
-            <span>{t.offline}</span>
+            <span>{t.cited}</span>
           </article>
         </div>
-      </section>
+      </details>
 
       <section className="cases" aria-label={t.cases}>
         <h2>{t.cases}</h2>
@@ -296,6 +381,19 @@ export function WesenApp() {
         </p>
       </section>
 
+      <div className="status-line" role="status" aria-live="polite">
+        {loadFailed ? (
+          <>
+            <span>{t.loadErr}</span>
+            <button type="button" onClick={() => setLoadTick((tick) => tick + 1)}>
+              {t.retry}
+            </button>
+          </>
+        ) : (
+          <span>{bundle ? t.modelReady : t.loading}</span>
+        )}
+      </div>
+
       <nav className="tabs" aria-label="Sections">
         {(["chart", "whatif", "evidence", "book"] as const).map((id) => (
           <button key={id} type="button" className={tab === id ? "on" : ""} onClick={() => setTab(id)} aria-pressed={tab === id}>
@@ -304,13 +402,18 @@ export function WesenApp() {
         ))}
       </nav>
 
-      {loadError ? <p className="banner banner-bad">{loadError}</p> : null}
-      {!bundle && !loadError ? <p className="banner">{t.loading}</p> : null}
-
+      <main id="chart" tabIndex={-1}>
       {tab === "chart" ? (
-        <main id="chart" className="layout">
+        <div className="layout">
+          <section className="panel result">
+            <RuleCard t={t} codes={codes} alert={!result && codes.includes("emergency")} />
+            {result ? <ResultView t={t} lang={lang} result={result} /> : null}
+            <TtrBlock t={t} lang={lang} report={ttr} />
+            {note ? <p className="muted">{note}</p> : null}
+          </section>
+
           <form
-            className="panel"
+            className="panel intake"
             onSubmit={(event) => {
               event.preventDefault();
             }}
@@ -348,12 +451,15 @@ export function WesenApp() {
               </label>
             </div>
             <fieldset>
-              <legend>{t.valve.split("(")[0]}</legend>
+              <legend>{t.targetLegend}</legend>
               <label className="check">
-                <input type="radio" name="ind" checked={chart.indicationValve} onChange={() => patch({ indicationValve: true })} /> {t.valve}
+                <input type="radio" name="ind" checked={site === "mitral"} onChange={() => setSite("mitral")} /> {t.valve}
               </label>
               <label className="check">
-                <input type="radio" name="ind" checked={!chart.indicationValve} onChange={() => patch({ indicationValve: false })} /> {t.af}
+                <input type="radio" name="ind" checked={site === "aortic"} onChange={() => setSite("aortic")} /> {t.aortic}
+              </label>
+              <label className="check">
+                <input type="radio" name="ind" checked={site === "none"} onChange={() => setSite("none")} /> {t.af}
               </label>
             </fieldset>
             <label>
@@ -364,22 +470,16 @@ export function WesenApp() {
             <label>
               {t.asof}
               <input type="date" value={chart.asOf} onChange={(e) => patch({ asOf: e.target.value })} />
+              <span className="eth-date">{dualDate(chart.asOf, lang)}</span>
             </label>
 
             <div className="log-head">
               <h3>{t.inrLog}</h3>
-              <button
-                type="button"
-                onClick={() => patch({ inrs: [...chart.inrs, { date: chart.asOf, inr: 2.5 }] })}
-              >
+              <button type="button" onClick={() => patch({ inrs: [...chart.inrs, { date: chart.asOf, inr: 2.5 }] })}>
                 {t.addInr}
               </button>
             </div>
             <Sparkline points={chart.inrs} low={band.low} high={band.high} />
-            <p className="ttr">
-              {t.ttr}: {ttr === null ? t.needTwo : `${(ttr * 100).toFixed(0)}%`}
-            </p>
-            <p className="muted">{t.ethiopiaTtr}</p>
             <ul className="inr-list">
               {chart.inrs.map((point, index) => (
                 <li key={`${point.date}-${index}`}>
@@ -393,13 +493,14 @@ export function WesenApp() {
                         patch({ inrs });
                       }}
                     />
+                    <span className="eth-date">{dualDate(point.date, lang)}</span>
                   </label>
                   <label>
                     {t.inrValue}
                     <input
                       type="number"
-                      min={0.5}
-                      max={12}
+                      min={0}
+                      max={20}
                       step={0.1}
                       value={point.inr}
                       onChange={(e) => {
@@ -410,6 +511,8 @@ export function WesenApp() {
                   </label>
                   <button
                     type="button"
+                    className="remove-inr"
+                    aria-label={`${t.remove} INR ${point.inr} from ${point.date}`}
                     onClick={() => patch({ inrs: chart.inrs.filter((_, i) => i !== index) })}
                   >
                     {t.remove}
@@ -419,14 +522,15 @@ export function WesenApp() {
             </ul>
 
             <h3>{t.triggers}</h3>
-            <Check label={t.rif} checked={chart.rifampicin} onChange={(v) => patch({ rifampicin: v, enzymeInducer: v || chart.enzymeInducer })} />
+            <Check label={t.rif} checked={chart.rifampicin} onChange={(v) => patch({ rifampicin: v })} />
             <Check label={t.cyp} checked={chart.cypInhibitor} onChange={(v) => patch({ cypInhibitor: v })} />
+            <Check label={t.amio} checked={chart.amiodarone} onChange={(v) => patch({ amiodarone: v })} />
+            <Check label={t.inducer} checked={chart.enzymeInducer} onChange={(v) => patch({ enzymeInducer: v })} />
             <Check label={t.nsaid} checked={chart.nsaid} onChange={(v) => patch({ nsaid: v })} />
+            <p className="hint">{t.nsaidNote}</p>
             <Check label={t.herbal} checked={chart.herbal} onChange={(v) => patch({ herbal: v })} />
             <Check label={t.illness} checked={chart.acuteIllness} onChange={(v) => patch({ acuteIllness: v })} />
             <Check label={t.doseChange} checked={chart.recentDoseChange} onChange={(v) => patch({ recentDoseChange: v })} />
-            <Check label={t.amio} checked={chart.amiodarone} onChange={(v) => patch({ amiodarone: v, cypInhibitor: v || chart.cypInhibitor })} />
-            <Check label={t.inducer} checked={chart.enzymeInducer} onChange={(v) => patch({ enzymeInducer: v })} />
             <label>
               {t.missed}
               <input type="number" min={0} max={7} value={chart.missedDoses7d} onChange={(e) => patch({ missedDoses7d: Number(e.target.value) })} />
@@ -456,12 +560,7 @@ export function WesenApp() {
               ))}
             </fieldset>
           </form>
-
-          <section className="panel result" aria-live="polite">
-            {!result ? <p>{chart.inrs.length ? t.loading : t.noInr}</p> : <ResultView t={t} lang={lang} result={result} />}
-            {note ? <p className="muted">{note}</p> : null}
-          </section>
-        </main>
+        </div>
       ) : null}
 
       {tab === "whatif" && result && hypothetical ? (
@@ -499,7 +598,7 @@ export function WesenApp() {
         </section>
       ) : null}
 
-      {tab === "evidence" ? <EvidencePanel t={t} evidence={evidence} /> : null}
+      {tab === "evidence" ? <EvidencePanel t={t} evidence={evidence} failed={loadFailed} /> : null}
       {tab === "book" ? (
         <Book
           t={t}
@@ -520,7 +619,8 @@ export function WesenApp() {
           }}
         />
       ) : null}
-      <footer className="foot">{t.safetyShort}</footer>
+      </main>
+      <footer className="foot">{t.brand}</footer>
     </div>
   );
 }
@@ -534,7 +634,7 @@ function Check({ label, checked, onChange }: { label: string; checked: boolean; 
 }
 
 function Sparkline({ points, low, high }: { points: ChartInput["inrs"]; low: number; high: number }) {
-  const series = [...points].filter((p) => p.date).sort((a, b) => a.date.localeCompare(b.date));
+  const series = [...points].filter((p) => p.date && Number.isFinite(p.inr) && p.inr > 0 && p.inr <= 15).sort((a, b) => a.date.localeCompare(b.date));
   if (series.length === 0) return null;
   const w = 320;
   const h = 84;
@@ -545,12 +645,11 @@ function Sparkline({ points, low, high }: { points: ChartInput["inrs"]; low: num
   const d = series.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.inr).toFixed(1)}`).join(" ");
   const yLow = y(low);
   const yHigh = y(high);
+  const summary = `INR sparkline, ${series.length} points: ${series.map((p) => `${p.date} INR ${p.inr}`).join("; ")}. Target ${low} to ${high}.`;
   return (
-    <svg className="spark" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="INR sparkline">
-      <title>INR sparkline</title>
-      <desc>
-        {series.map((p) => `${p.date} ${p.inr}`).join(", ")}. Target {low} to {high}.
-      </desc>
+    <svg className="spark" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={summary}>
+      <title>{summary}</title>
+      <desc>{summary}</desc>
       <rect x="0" y={Math.min(yLow, yHigh)} width={w} height={Math.abs(yHigh - yLow)} className="band" />
       <path d={d} className="line" />
       {series.map((p, i) => (
@@ -654,8 +753,8 @@ function Waterfall({ rows, label }: { rows: { name: string; value: number }[]; l
   );
 }
 
-function EvidencePanel({ t, evidence }: { t: Copy; evidence: Evidence | null }) {
-  if (!evidence) return <p className="panel">{t.loading}</p>;
+function EvidencePanel({ t, evidence, failed }: { t: Copy; evidence: Evidence | null; failed: boolean }) {
+  if (!evidence) return <p className="panel">{failed ? t.loadErr : t.evidenceLoading}</p>;
   const b = evidence.modelB;
   const rows: { name: string; auroc: number | null; prAuc?: number | null; brier?: number; ece?: number | null }[] = [
     { name: "directional low", ...b.low },
@@ -769,7 +868,7 @@ function EvidencePanel({ t, evidence }: { t: Copy; evidence: Evidence | null }) 
         {evidence.eicuDemo.database}. {evidence.eicuDemo.setting}. Status {evidence.eicuDemo.status}. Stays {evidence.eicuDemo.nStays}, pairs {evidence.eicuDemo.nPairs}, mean gap {num(evidence.eicuDemo.meanGapDays, 2)} days. Out-of-range AUROC {num(evidence.eicuDemo.oor.auroc)}. Mean conformal set size {num(evidence.eicuDemo.meanConformalSetSize, 2)}, multi-state {pct(evidence.eicuDemo.multiStateFraction)}.
       </p>
       <p className="muted">{evidence.eicuDemo.imputation}</p>
-      <h3>Training gates</h3>
+      <h3>{t.gatesTitle}</h3>
       <ul>
         {evidence.gates.map((gate) => (
           <li key={gate.name}>
@@ -777,12 +876,13 @@ function EvidencePanel({ t, evidence }: { t: Copy; evidence: Evidence | null }) 
           </li>
         ))}
       </ul>
+      <p className="muted">{t.sliceNote}</p>
       <h3>{t.cannot}</h3>
       <ul>
-        <li>{t.cannotDose}</li>
-        <li>{t.cannotRecords}</li>
-        <li>{t.cannotGenetics}</li>
-        <li>{t.cannotTransport}</li>
+        <li>{t.cannot1}</li>
+        <li>{t.cannot2}</li>
+        <li>{t.cannot3}</li>
+        <li>{t.cannot4}</li>
       </ul>
     </section>
   );
@@ -798,7 +898,7 @@ function Reliability({ bins }: { bins: { lo: number; hi: number; n: number; conf
   return (
     <figure>
       <figcaption>Reliability, clot-drift model after Venn-ABERS, held-out visits</figcaption>
-      <svg viewBox={`0 0 ${w} ${h}`} className="reli" role="img">
+      <svg viewBox={`0 0 ${w} ${h}`} className="reli" role="img" aria-label="Reliability diagram for the clot drift model">
         <title>Reliability diagram</title>
         <line x1={pad} y1={h - pad} x2={w - pad} y2={pad} className="diag" />
         {used.map((bin) => (
@@ -825,6 +925,9 @@ function Book({
   onImport: (text: string) => void;
 }) {
   const text = result ? priorityCopy(t, result) : null;
+  const site = valveSiteOf(chart);
+  const band = targetsFor(site);
+  const report = ttrReport(chart.inrs, band.low, band.high, chart.asOf);
   const csv = ["date,inr", ...[...chart.inrs].sort((a, b) => a.date.localeCompare(b.date)).map((row) => `${csvCell(row.date)},${csvCell(row.inr)}`)].join("\n");
   return (
     <section className="panel book" id="print-card">
@@ -836,17 +939,19 @@ function Book({
           <h3>{text.title}</h3>
           <p>{text.body}</p>
         </div>
-      ) : null}
+      ) : (
+        <RuleCard t={t} codes={ruleCodes(chart)} alert={false} />
+      )}
       <p>
-        {t.age} {chart.age}. {chart.female ? t.female : t.male}. {t.dose} {chart.weeklyDoseMg} mg. {t.ttr}:{" "}
-        {result?.ttr === null || result?.ttr === undefined ? t.needTwo : `${(result.ttr * 100).toFixed(0)}%`}.
+        {t.age} {chart.age}. {chart.female ? t.female : t.male}. {t.dose} {chart.weeklyDoseMg} mg.
       </p>
+      <TtrBlock t={t} lang={lang} report={report} />
       <ul>
         {[...chart.inrs]
           .sort((a, b) => a.date.localeCompare(b.date))
           .map((row) => (
             <li key={row.date + row.inr}>
-              {row.date}: INR {row.inr}
+              {dualDate(row.date, lang)}: INR {row.inr}
             </li>
           ))}
       </ul>

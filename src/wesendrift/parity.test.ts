@@ -1,16 +1,23 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { demoCases } from "./cases.ts";
+import { demoCases, RED_FLAGS } from "./cases.ts";
+import { formatEthiopian, gregorianToEthiopian } from "./calendar.ts";
+import { copy } from "./i18n.ts";
 import {
   classProbs,
   conformalSet,
   ensembleShap,
   infer,
+  inrIssue,
   marginOf,
   modelBFeatures,
   rosendaalTtr,
+  ruleCodes,
   sigmoid,
+  targetsFor,
+  ttrReport,
+  valveSiteOf,
   venn,
   type Bundle,
 } from "./engine.ts";
@@ -96,4 +103,127 @@ test("clinic demo charts match the committed evidence vectors", () => {
     if (item.id === "red-flag-bleed") assert.equal(result.priority, "emergency");
     if (item.id === "rural-long-gap") assert.ok(result.conformalSet.length >= 2);
   }
+});
+
+test("ethiopian calendar matches known anchors", () => {
+  assert.deepEqual(gregorianToEthiopian("2024-09-11"), { year: 2017, month: 1, day: 1 });
+  assert.equal(formatEthiopian("2024-09-11", "en"), "Meskerem 1, 2017 EC");
+  assert.equal(formatEthiopian("2024-09-11", "am"), "መስከረም 1፣ 2017 ዓ.ም.");
+  assert.deepEqual(gregorianToEthiopian("2023-09-11"), { year: 2015, month: 13, day: 6 });
+  assert.deepEqual(gregorianToEthiopian("2023-09-12"), { year: 2016, month: 1, day: 1 });
+  assert.deepEqual(gregorianToEthiopian("2024-09-10"), { year: 2016, month: 13, day: 5 });
+  assert.deepEqual(gregorianToEthiopian("2025-01-07"), { year: 2017, month: 4, day: 29 });
+  assert.equal(formatEthiopian("2025-01-07", "en"), "Tahsas 29, 2017 EC");
+});
+
+test("rosendaal edge cases do not crash and skip invalid spans", () => {
+  assert.equal(ttrReport([], 2, 3, "2026-02-01").ttr, null);
+  const single = ttrReport([{ date: "2026-01-01", inr: 2.4 }], 2, 3, "2026-02-01");
+  assert.equal(single.ttr, null);
+  assert.equal(single.openDays, 31);
+  const unsorted = [
+    { date: "2026-03-01", inr: 2.2 },
+    { date: "2026-01-01", inr: 2.2 },
+  ];
+  assert.equal(ttrReport(unsorted, 2, 3).ttr, ttrReport([...unsorted].reverse(), 2, 3).ttr);
+  const dup = ttrReport(
+    [
+      { date: "2026-01-01", inr: 2.5 },
+      { date: "2026-01-01", inr: 2.5 },
+      { date: "2026-01-31", inr: 2.5 },
+    ],
+    2,
+    3,
+  );
+  assert.equal(dup.ttr, 1);
+  assert.equal(inrIssue(0), "missing");
+  assert.equal(inrIssue(-1), "missing");
+  assert.equal(inrIssue(15), null);
+  assert.equal(inrIssue(15.1), "high");
+  const ignored = ttrReport(
+    [
+      { date: "2026-01-01", inr: 0 },
+      { date: "2026-01-15", inr: 2.5 },
+      { date: "2026-02-01", inr: 16 },
+    ],
+    2,
+    3,
+  );
+  assert.equal(ignored.ttr, null);
+  const long = ttrReport(
+    [
+      { date: "2026-01-01", inr: 2.5 },
+      { date: "2026-04-01", inr: 2.5 },
+    ],
+    2,
+    3,
+    "2026-04-10",
+  );
+  assert.equal(long.ttr, null);
+  assert.equal(long.excludedGaps, 1);
+  const mixed = ttrReport(
+    [
+      { date: "2026-01-01", inr: 2.2 },
+      { date: "2026-01-21", inr: 2.2 },
+      { date: "2026-05-01", inr: 4 },
+    ],
+    2,
+    3,
+  );
+  assert.equal(mixed.excludedGaps, 1);
+  assert.equal(mixed.ttr, 1);
+});
+
+test("valve history keeps the measured TTR and drops the open tail", () => {
+  const valve = demoCases[0].input;
+  const report = ttrReport(valve.inrs, 2.5, 3.5, valve.asOf);
+  assert.equal(report.openDays, 42);
+  assert.equal(report.excludedGaps, 0);
+  assert.equal(Math.round((report.ttr ?? 0) * 100), 92);
+  const rural = demoCases.find((item) => item.id === "rural-long-gap");
+  assert.ok(rural);
+  const ruralReport = ttrReport(rural.input.inrs, 2.5, 3.5, rural.input.asOf);
+  assert.equal(ruralReport.excludedGaps, 1);
+  assert.equal(ruralReport.ttr, null);
+  assert.equal(ruralReport.openDays, 68);
+});
+
+test("aortic target is 2 to 3 and mitral demos stay on 2.5 to 3.5", () => {
+  const valve = demoCases[0].input;
+  assert.equal(valveSiteOf(valve), "mitral");
+  assert.deepEqual(targetsFor("mitral"), { low: 2.5, high: 3.5, mid: 3 });
+  assert.deepEqual(targetsFor("aortic"), { low: 2, high: 3, mid: 2.5 });
+  const mitral = modelBFeatures(valve);
+  const aortic = modelBFeatures({ ...valve, valveSite: "aortic", indicationValve: true });
+  const dist = mitral.names.indexOf("last_inr_dist");
+  const flag = mitral.names.indexOf("indication_valve");
+  assert.equal(aortic.values[flag], 1);
+  assert.notEqual(aortic.values[dist], mitral.values[dist]);
+  assert.equal(valve.rifampicin, true);
+  assert.equal(valve.enzymeInducer, false);
+  const af = demoCases[1].input;
+  assert.equal(af.amiodarone, true);
+  assert.equal(af.cypInhibitor, false);
+  const afBuilt = modelBFeatures(af);
+  assert.equal(afBuilt.values[afBuilt.names.indexOf("cyp_inhibitor")], 1);
+});
+
+test("each red flag alone forces emergency", () => {
+  assert.equal(RED_FLAGS.length, 7);
+  for (const flag of RED_FLAGS) {
+    const input = { ...demoCases[0].input, redFlags: [flag.id] };
+    assert.deepEqual(ruleCodes(input), ["emergency"]);
+    assert.equal(infer(bundle, input).priority, "emergency");
+  }
+  const empty = { ...demoCases[0].input, inrs: [], redFlags: [] };
+  assert.deepEqual(ruleCodes(empty), ["no-inr"]);
+  assert.doesNotThrow(() => infer(bundle, empty));
+});
+
+test("amharic covers the four tabs and the same keys as english", () => {
+  for (const key of ["chart", "whatif", "evidence", "book"] as const) {
+    assert.ok(copy.am[key].length > 0);
+    assert.notEqual(copy.am[key], copy.en[key]);
+  }
+  assert.deepEqual(Object.keys(copy.en).sort(), Object.keys(copy.am).sort());
 });

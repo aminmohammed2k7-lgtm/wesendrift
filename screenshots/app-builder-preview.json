@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "WesenDrift",
+      "hasCanvas": false,
+      "bodyTextLen": 3720,
+      "bodyTextHash": "a50fcd754d77e32c5d190e41958c2e6305454fee162a5ff0ba511887a4ff52f7",
+      "bodyTextPrefix": "Skip to chart WesenDrift ወሰን INR drift triage for Ethiopian rheu",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "WesenDrift",
+      "hasCanvas": false,
+      "bodyTextLen": 3747,
+      "bodyTextHash": "d891f735cd89c07c7f8ec98284e7203e0d951a7076c2b3b68adb13579125f788",
+      "bodyTextPrefix": "Skip to chart WesenDrift ወሰን INR drift triage for Ethiopian rheu",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-preview.json"
+}

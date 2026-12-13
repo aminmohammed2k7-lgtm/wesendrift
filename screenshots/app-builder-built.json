@@ -1,0 +1,41 @@
+{
+  "url": "http://127.0.0.1:8081/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "WesenDrift",
+      "hasCanvas": false,
+      "bodyTextLen": 2811,
+      "bodyTextHash": "03d3d3ee18bf2c387c6eb801ab4b102ce6f85ee5666cf6203aae69c672ce36d9",
+      "bodyTextPrefix": "Skip to chart WesenDrift ወሰን INR drift triage for Ethiopian rheu",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "WesenDrift",
+      "hasCanvas": false,
+      "bodyTextLen": 2811,
+      "bodyTextHash": "03d3d3ee18bf2c387c6eb801ab4b102ce6f85ee5666cf6203aae69c672ce36d9",
+      "bodyTextPrefix": "Skip to chart WesenDrift ወሰን INR drift triage for Ethiopian rheu",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-built.json",
+  "divergesFromBaseline": true,
+  "baselineReasons": [
+    "desktop: body text changed (3720 -> 2811 chars, hash mismatch)",
+    "mobile: body text changed (3747 -> 2811 chars, hash mismatch)"
+  ]
+}

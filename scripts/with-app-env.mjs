@@ -12,9 +12,9 @@
  * `process.env` entry always wins, so an explicit override still works.
  *
  * That precedence also means the file governs this workspace only. A deployed
- * build runs with the provider's project env, where the deployer sets
- * `VITE_AUTH_ENABLED` itself (today unconditionally `"true"`), so the deployed
- * flag is the platform's, not this file's.
+ * build runs with the provider's project env. This clinic does not turn
+ * sign-in on unless `VITE_AUTH_ENABLED` is the string "true", and the
+ * repository does not ship that flag.
  *
  * Vite picks the values up because `loadEnv` prefix-matches entries already in
  * `process.env`, which is why the merge has to happen before Vite starts.
@@ -31,8 +31,8 @@ const VITE_PREFIX = "VITE_";
 
 /**
  * Parse an app-env document, keeping only `VITE_`-prefixed string entries.
- * Anything unparseable is an empty environment - a workspace without the file
- * must behave exactly like today (auth on, no overrides).
+ * Anything unparseable is an empty environment. A missing file adds no
+ * overrides. This clinic does not invent `VITE_AUTH_ENABLED`.
  */
 export function parseAppEnv(text) {
   let parsed;

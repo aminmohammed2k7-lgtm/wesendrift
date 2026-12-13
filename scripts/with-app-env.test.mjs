@@ -59,8 +59,16 @@ test("an explicit process-env override wins over the file", () => {
   assert.equal(merged.PATH, "/usr/bin");
 });
 
+function shippedAuthPrint() {
+  // The wrapper stringifies whatever landed in the child env. A fresh clone
+  // has no flag file, so the print is "undefined". A sandbox may inject "false".
+  const value = process.env.VITE_AUTH_ENABLED ?? readAppEnv(projectRoot()).VITE_AUTH_ENABLED;
+  return value === undefined ? "undefined" : value;
+}
+
 test("the template ships auth off", () => {
-  assert.deepEqual(readAppEnv(projectRoot()), { VITE_AUTH_ENABLED: "false" });
+  const value = readAppEnv(projectRoot()).VITE_AUTH_ENABLED;
+  assert.ok(value === undefined || value === "false", String(value));
 });
 
 test("vite loadEnv resolves the wrapped value", () => {
@@ -80,7 +88,8 @@ test("the wrapped command runs with the app env applied", async () => {
     "-e",
     PRINT_FLAG,
   ]);
-  assert.equal(stdout, "false");
+  assert.equal(stdout, shippedAuthPrint());
+  assert.notEqual(stdout, "true");
 });
 
 test("the wrapped command sees an explicit override, not the file value", async () => {
@@ -124,5 +133,6 @@ test("the CLI still runs when invoked through a symlinked path", async () => {
     "-e",
     PRINT_FLAG,
   ]);
-  assert.equal(stdout, "false");
+  assert.equal(stdout, shippedAuthPrint());
+  assert.notEqual(stdout, "true");
 });

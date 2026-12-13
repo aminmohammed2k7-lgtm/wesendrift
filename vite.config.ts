@@ -8,9 +8,6 @@ import { grokPwaPlugin } from "./scripts/grok-pwa-plugin.mjs";
 // @ts-expect-error JS plugin alongside the TS vite config
 import { appEnvPlugin } from "./scripts/app-env-plugin.mjs";
 
-// `0.0.0.0:8080` is the live-preview contract. Do not change host or port.
-// The dev server starts once `src/router.tsx` and `src/routes/` exist - see
-// AGENTS.md § "First scaffold".
 export default defineConfig(({ command, isPreview }) => ({
   server: {
     host: "0.0.0.0",
@@ -34,9 +31,8 @@ export default defineConfig(({ command, isPreview }) => ({
       ? [
           nitro({
             preset: "vercel",
-            // Auto-registers server/middleware/* (the PWA install page +
-            // manifest + head-tag middleware). Nitro v3 defaults serverDir to
-            // false, so removing this silently unwires /?install=1 on deploys.
+            // Auto-registers server/middleware/* (the PWA install page and head tags).
+            // Nitro v3 defaults serverDir to false, so removing this unwires /?install=1.
             serverDir: "./server",
           }),
         ]

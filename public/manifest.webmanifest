@@ -1,0 +1,25 @@
+{
+  "name": "WesenDrift",
+  "short_name": "WesenDrift",
+  "description": "Offline INR drift triage for Ethiopian rheumatic heart and valve clinics. Not a dosing tool.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3eee4",
+  "theme_color": "#0e5c56",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

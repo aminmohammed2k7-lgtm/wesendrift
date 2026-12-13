@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { demoCases, RED_FLAGS } from "./cases.ts";
+import { assessForm, boundedNumber, rawFromChart, validIsoDate } from "./validate.ts";
 import { formatEthiopian, gregorianToEthiopian } from "./calendar.ts";
 import { copy } from "./i18n.ts";
 import {
@@ -227,3 +228,31 @@ test("amharic covers the four tabs and the same keys as english", () => {
   }
   assert.deepEqual(Object.keys(copy.en).sort(), Object.keys(copy.am).sort());
 });
+
+test("empty and out of range chart fields do not become zeros", () => {
+  const raw = rawFromChart(demoCases[0].input);
+  raw.weightKg = "";
+  raw.age = "0";
+  raw.asOf = "";
+  raw.inrs[0].inr = "0";
+  const judged = assessForm(demoCases[0].input, raw, {
+    age: "age",
+    weight: "weight",
+    height: "height",
+    months: "months",
+    comorbid: "comorbid",
+    dose: "dose",
+    missed: "missed",
+    date: "date",
+    inr: "inr",
+  });
+  assert.equal(judged.chart, null);
+  assert.ok(judged.errors.weightKg);
+  assert.ok(judged.errors.age);
+  assert.ok(judged.errors.asOf);
+  assert.equal(boundedNumber("", 1, 110).ok, false);
+  assert.equal(boundedNumber("40", 1, 110).ok, true);
+  assert.equal(validIsoDate("2026-02-31"), false);
+  assert.equal(validIsoDate("2026-02-03"), true);
+});
+

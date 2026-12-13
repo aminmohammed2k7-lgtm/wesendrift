@@ -30,7 +30,10 @@ SKIP_NAMES = {"LICENSE"}
 
 
 def tracked_files() -> list[Path]:
-    listed = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
+    listed = subprocess.check_output(
+        ["git", "ls-files", "-z", "-c", "-o", "--exclude-standard"],
+        cwd=ROOT,
+    )
     paths: list[Path] = []
     for raw in listed.split(b"\0"):
         if not raw:

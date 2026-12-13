@@ -108,8 +108,8 @@ def simulate(n_patients: int = N_PATIENTS, n_visits: int = N_VISITS, seed: int =
         early = 1.15 if months < 12 else 1.0
         exposure_base = ideal_e * 0.82 * float(np.exp(rng.normal(0.0, 0.30 * early)))
         dose_scale = 70.0
-        prescribed = float(np.clip(exposure_base * clearance * dose_scale, 7.0, 90.0))
-        exposure_base = prescribed / (clearance * dose_scale)
+        current_dose = float(np.clip(exposure_base * clearance * dose_scale, 7.0, 90.0))
+        exposure_base = current_dose / (clearance * dose_scale)
         history_inr = [_inr_from_exposure(exposure_base, rng)]
         history_day = [0.0]
         for v in range(n_visits):
@@ -129,6 +129,7 @@ def simulate(n_patients: int = N_PATIENTS, n_visits: int = N_VISITS, seed: int =
             dose_factor = 1.0
             if dose_change:
                 dose_factor = 0.75 if rng.random() < 0.5 else 1.30
+                current_dose = float(np.clip(current_dose * dose_factor, 7.0, 90.0))
             prev = history_inr[-1]
             if len(history_inr) >= 2:
                 slope = (history_inr[-1] - history_inr[-2]) / max(history_day[-1] - history_day[-2], 1.0) * 30.0
@@ -168,7 +169,7 @@ def simulate(n_patients: int = N_PATIENTS, n_visits: int = N_VISITS, seed: int =
                 "weight_kg": weight,
                 "indication_valve": valve,
                 "months_on_warfarin": months,
-                "weekly_dose_mg": prescribed,
+                "weekly_dose_mg": current_dose,
                 "comorbidity_count": comorbidities,
                 "prev_inr": prev,
                 "last_inr_dist": dist,
@@ -219,5 +220,5 @@ def simulate(n_patients: int = N_PATIENTS, n_visits: int = N_VISITS, seed: int =
 
 
 if __name__ == "__main__":
-    df = simulate(n_patients=200)
+    df = simulate(n_patients=N_PATIENTS)
     print(round(df.attrs["mean_ttr"], 3), df.y_class.value_counts(normalize=True).round(3).to_dict())

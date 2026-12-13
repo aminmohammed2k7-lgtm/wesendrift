@@ -15,6 +15,7 @@
   --ink: #1c1712;
   --muted: #5c5348;
   --line: #ddcfba;
+  --border-control: #7d7061;
   --teal: #0e5c56;
   --teal-deep: #08332f;
   --amber: #8a4b08;
@@ -153,7 +154,7 @@ small,
 .row-actions button,
 .file,
 .log-head button {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   background: var(--card);
   border-radius: 999px;
   padding: 6px 12px;
@@ -162,7 +163,7 @@ small,
 
 .pill-on {
   background: #e5f4f1;
-  border-color: #9dcec6;
+  border-color: #2e7a72;
 }
 
 .pill-off {
@@ -171,7 +172,7 @@ small,
 
 .pill-warn {
   background: #f8e4e4;
-  border-color: #e4b4b4;
+  border-color: #a93a3a;
 }
 
 .lang button.on,
@@ -192,7 +193,7 @@ small,
 .scope {
   margin: 0 0 12px;
   background: var(--card);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   border-radius: 12px;
   padding: 8px 12px;
 }
@@ -217,7 +218,7 @@ small,
 .remove-inr {
   min-width: 44px;
   min-height: 44px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   background: var(--card);
   border-radius: 999px;
   padding: 6px 12px;
@@ -319,7 +320,7 @@ small,
 
 .panel {
   background: rgba(255, 250, 243, 0.92);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   border-radius: 18px;
   padding: 16px;
 }
@@ -340,7 +341,7 @@ fieldset {
 input,
 select {
   background: white;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   border-radius: 10px;
   padding: 8px 10px;
   width: 100%;
@@ -391,7 +392,7 @@ select {
   height: auto;
   background: white;
   border-radius: 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
 }
 
 .band {
@@ -457,7 +458,7 @@ select {
 }
 
 .meter {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   border-radius: 12px;
   padding: 10px;
   background: white;
@@ -567,7 +568,26 @@ select {
 .row-actions button:hover,
 .status-line button:hover,
 .remove-inr:hover {
-  border-color: var(--teal);
+  background: #f5ece0;
+  border-color: var(--border-control);
+}
+
+.lang button.on:hover,
+.tabs button.on:hover,
+.case.on:hover {
+  background: #0d4b45;
+  border-color: #0d4b45;
+  color: #f6f1e7;
+}
+
+.lang button:active:not(:disabled),
+.tabs button:active:not(:disabled),
+.case:active:not(:disabled),
+.log-head button:active:not(:disabled),
+.row-actions button:active:not(:disabled),
+.status-line button:active:not(:disabled),
+.remove-inr:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 button:disabled,
@@ -578,10 +598,38 @@ button:disabled,
 
 .table-wrap {
   overflow-x: auto;
+  position: relative;
+}
+
+.swipe-cue {
+  display: none;
+  margin: 0 0 6px;
+  font-size: 0.88rem;
 }
 
 .table-wrap table {
   min-width: 520px;
+}
+
+.field-err {
+  color: var(--crimson);
+  font-size: 0.88rem;
+}
+
+.skeleton {
+  display: grid;
+  gap: 10px;
+}
+
+.sk-line {
+  height: 14px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #efe6d8, #f7f1e7, #efe6d8);
+  background-size: 200% 100%;
+}
+
+.sk-line.short {
+  width: 62%;
 }
 
 table {
@@ -670,6 +718,35 @@ td {
   }
 }
 
+@media (max-width: 480px) {
+  .waterfall li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .waterfall .barwrap {
+    grid-column: 1 / -1;
+  }
+
+  .inr-list li {
+    flex-wrap: wrap;
+  }
+
+  .inr-list li label {
+    flex: 1 1 140px;
+  }
+
+  .swipe-cue {
+    display: block;
+  }
+
+  .table-wrap {
+    background:
+      linear-gradient(90deg, rgba(243, 238, 228, 0.95), transparent 18px),
+      linear-gradient(270deg, rgba(243, 238, 228, 0.95), transparent 18px);
+    background-attachment: local, local;
+  }
+}
+
 @media (max-width: 400px) {
   .wd {
     padding: 12px 10px 48px;
@@ -693,6 +770,16 @@ td {
   * {
     animation: none !important;
     transition: none !important;
+  }
+
+  .lang button:active:not(:disabled),
+  .tabs button:active:not(:disabled),
+  .case:active:not(:disabled),
+  .log-head button:active:not(:disabled),
+  .row-actions button:active:not(:disabled),
+  .status-line button:active:not(:disabled),
+  .remove-inr:active:not(:disabled) {
+    transform: none;
   }
 }
 

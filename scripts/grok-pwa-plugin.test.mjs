@@ -35,32 +35,53 @@ function createHeadInjector(ctx) {
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("injects before </head>", () => {
-  const out = injectGrokPwaHead("<html><head><title>x</title></head><body></body></html>");
-  assert.match(out, /rel="manifest"/);
-  assert.match(out, /apple-touch-icon/);
-  assert.match(out, /grok-app-builder\/extensions\.js/);
-  assert.ok(out.indexOf("manifest") < out.indexOf("</head>"));
+  const previous = process.env.VITE_GROK_EXTENSIONS;
+  process.env.VITE_GROK_EXTENSIONS = "1";
+  try {
+    const out = injectGrokPwaHead("<html><head><title>x</title></head><body></body></html>");
+    assert.match(out, /rel="manifest"/);
+    assert.match(out, /apple-touch-icon/);
+    assert.match(out, /grok-app-builder\/extensions\.js/);
+    assert.ok(out.indexOf("manifest") < out.indexOf("</head>"));
+  } finally {
+    if (previous === undefined) delete process.env.VITE_GROK_EXTENSIONS;
+    else process.env.VITE_GROK_EXTENSIONS = previous;
+  }
 });
 
 test("injects the extensions script without a project id", () => {
-  const out = injectGrokPwaHead("<html><head></head></html>", {
-    appName: "Demo",
-    projectId: "",
-  });
-  assert.match(out, /src="https:\/\/grok\.com\/grok-app-builder\/extensions\.js" defer/);
-  assert.doesNotMatch(out, /grok-project-id/);
-  assert.doesNotMatch(out, /data-project-id/);
-  assert.doesNotMatch(out, /property="grok:app_id"/);
+  const previous = process.env.VITE_GROK_EXTENSIONS;
+  process.env.VITE_GROK_EXTENSIONS = "1";
+  try {
+    const out = injectGrokPwaHead("<html><head></head></html>", {
+      appName: "Demo",
+      projectId: "",
+    });
+    assert.match(out, /src="https:\/\/grok\.com\/grok-app-builder\/extensions\.js" defer/);
+    assert.doesNotMatch(out, /grok-project-id/);
+    assert.doesNotMatch(out, /data-project-id/);
+    assert.doesNotMatch(out, /property="grok:app_id"/);
+  } finally {
+    if (previous === undefined) delete process.env.VITE_GROK_EXTENSIONS;
+    else process.env.VITE_GROK_EXTENSIONS = previous;
+  }
 });
 
 test("injects project id on the script and meta when provided", () => {
-  const out = injectGrokPwaHead("<html><head></head></html>", {
-    appName: "Demo",
-    projectId: "proj-123",
-  });
-  assert.match(out, /name="grok-project-id" content="proj-123"/);
-  assert.match(out, /data-project-id="proj-123"/);
-  assert.match(out, /property="grok:app_id" content="proj-123"/);
+  const previous = process.env.VITE_GROK_EXTENSIONS;
+  process.env.VITE_GROK_EXTENSIONS = "1";
+  try {
+    const out = injectGrokPwaHead("<html><head></head></html>", {
+      appName: "Demo",
+      projectId: "proj-123",
+    });
+    assert.match(out, /name="grok-project-id" content="proj-123"/);
+    assert.match(out, /data-project-id="proj-123"/);
+    assert.match(out, /property="grok:app_id" content="proj-123"/);
+  } finally {
+    if (previous === undefined) delete process.env.VITE_GROK_EXTENSIONS;
+    else process.env.VITE_GROK_EXTENSIONS = previous;
+  }
 });
 
 test("does not duplicate grok:app_id", () => {
@@ -429,11 +450,18 @@ test("keeps the extensions script on commercial when the deployer enables it", (
 });
 
 test("does not duplicate the extensions script", () => {
-  const ctx = { appName: "Demo", projectId: "proj-123" };
-  const once = injectGrokPwaHead("<html><head></head></html>", ctx);
-  const twice = injectGrokPwaHead(once, ctx);
-  assert.equal(once, twice);
-  assert.equal(twice.split("extensions.js").length - 1, 1);
+  const previous = process.env.VITE_GROK_EXTENSIONS;
+  process.env.VITE_GROK_EXTENSIONS = "1";
+  try {
+    const ctx = { appName: "Demo", projectId: "proj-123" };
+    const once = injectGrokPwaHead("<html><head></head></html>", ctx);
+    const twice = injectGrokPwaHead(once, ctx);
+    assert.equal(once, twice);
+    assert.equal(twice.split("extensions.js").length - 1, 1);
+  } finally {
+    if (previous === undefined) delete process.env.VITE_GROK_EXTENSIONS;
+    else process.env.VITE_GROK_EXTENSIONS = previous;
+  }
 });
 
 test("is idempotent", () => {
@@ -526,7 +554,7 @@ test("renders the manifest with the per-app name", () => {
   const manifest = JSON.parse(renderWebManifest("wild-race.grok.me"));
   assert.equal(manifest.name, "Wild Race");
   assert.equal(manifest.short_name, "Wild Race");
-  assert.equal(manifest.icons[0].src, "/__grok/icon-180.png");
+  assert.equal(manifest.icons[0].src, "/icon-180.png");
 });
 
 // Tripwires: the deployed-app path only works if Nitro scans server/ - an
@@ -543,7 +571,7 @@ test("nitro middleware and its bundled assets exist", () => {
   assert.match(middleware, /install-page\.html\?raw/);
   assert.match(middleware, /virtual:grok-og-identity/);
   readFileSync(join(TEMPLATE_ROOT, "scripts/install-page.html"));
-  readFileSync(join(TEMPLATE_ROOT, "public/__grok/icon-180.png"));
+  readFileSync(join(TEMPLATE_ROOT, "public/icon-180.png"));
 });
 
 test("vite plugin bakes og identity as a virtual module", () => {

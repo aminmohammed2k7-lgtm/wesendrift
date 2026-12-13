@@ -1,4 +1,7 @@
 {
   "title": "WesenDrift",
-  "card": "custom"
+  "description": "Offline INR drift triage for Ethiopian rheumatic heart and valve clinics. Not a dosing tool.",
+  "card": "custom",
+  "type": "website",
+  "url": "https://wesendrift.vercel.app/"
 }

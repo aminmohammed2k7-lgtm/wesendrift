@@ -306,12 +306,14 @@ test("cli: a non-game with a compliant card passes", () => {
 const readDoc = (rel) => readFileSync(join(TEMPLATE_ROOT, rel), "utf8");
 const skillDoc = join(TEMPLATE_ROOT, ".grok/skills/og/SKILL.md");
 const hasSkill = existsSync(skillDoc);
+const hasAgents = existsSync(join(TEMPLATE_ROOT, "AGENTS.md"));
 
-test("SKILL.md and AGENTS.md name the marker path and bound this script uses", () => {
+test("SKILL.md and AGENTS.md name the marker path and bound this script uses", { skip: !hasSkill && !hasAgents ? "template docs are not shipped in this repository" : false }, () => {
   // Prose wraps, so the minute count may straddle a line break.
   const bound = new RegExp(`${OG_PENDING_MAX_AGE_MS / 60_000}\\s+minutes`);
-  const docs = ["AGENTS.md"];
-  if (hasSkill) docs.unshift(".grok/skills/og/SKILL.md");
+  const docs = [];
+  if (hasSkill) docs.push(".grok/skills/og/SKILL.md");
+  if (hasAgents) docs.push("AGENTS.md");
   for (const rel of docs) {
     const doc = readDoc(rel);
     assert.ok(doc.includes(`/workspace/${OG_PENDING_REL_PATH}`), `${rel}: marker path`);
@@ -337,7 +339,7 @@ const PROHIBITION_SECTIONS = [
     from: "6. **Brand-asset pass",
     until: /\n7\. /,
   },
-].filter(Boolean);
+].filter((section) => section && existsSync(join(TEMPLATE_ROOT, section.rel)));
 
 function prohibitionSection({ rel, label, from, until }) {
   const doc = readDoc(rel);
@@ -349,7 +351,7 @@ function prohibitionSection({ rel, label, from, until }) {
   return (from + (end === -1 ? rest : rest.slice(0, end))).replace(/[`*]/g, "").replace(/\s+/g, " ");
 }
 
-test("the sections that own the brand-task prohibition never affirm a wait", () => {
+test("the sections that own the brand-task prohibition never affirm a wait", { skip: PROHIBITION_SECTIONS.length === 0 ? "template docs are not shipped in this repository" : false }, () => {
   // Pinned on the shape of the prohibition, not on a negation being somewhere
   // nearby: "So: wait_tasks before the final verify, but never get_task_output"
   // keeps a negation in the sentence while instructing exactly the wait.

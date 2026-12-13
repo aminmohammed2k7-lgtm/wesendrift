@@ -34,7 +34,12 @@
       "prAuc": 0.7337912087850573,
       "brier": 0.10230263427758016,
       "ece": 0.016512342637929413,
-      "sensitivityAt060": 0.40816326530612246
+      "sensitivityAt060": 0.40816326530612246,
+      "sensitivityAt025": 0.7476808905380334,
+      "sensitivityAt035": 0.7309833024118738,
+      "specificityAt025": 0.8602901665771091,
+      "specificityAt035": 0.8726491133799033,
+      "specificityAt060": 0.9742074153680816
     },
     "oorDecomposed": {
       "n": 2400,
@@ -86,7 +91,14 @@
         "sensitivityAt060": 0.7544463568559954
       },
       "shuffledLabelNull": {
-        "auroc": 0.5326127296749512
+        "auroc": 0.5326127296749512,
+        "singleSeedAuroc": 0.5326127296749512,
+        "permutationSeeds": 30,
+        "meanAuroc": 0.497870324524888,
+        "stdAuroc": 0.021903997657994213,
+        "minAuroc": 0.44611583974515157,
+        "maxAuroc": 0.5277566015311519,
+        "note": "auroc is one permutation (PCG64 seed offset 3) on the committed fit. meanAuroc is 30 further label permutations on that same split. The single draw can sit above 0.50. The mean does not."
       }
     },
     "conformal": {
@@ -270,7 +282,13 @@
         "slice": "age_60_or_older",
         "n": 252,
         "auroc": 0.6563786008230452,
-        "ece": 0.0944506760286287
+        "ece": 0.0944506760286287,
+        "postHocPlatt": {
+          "method": "Logistic regression on the logit of the fused probability, fit on the calibration slice and scored on the test slice. Monotonic, so AUROC is unchanged.",
+          "auroc": 0.6563786008230452,
+          "ece": 0.03964314551298825,
+          "nCalibration": 252
+        }
       },
       {
         "slice": "valve",
@@ -288,7 +306,13 @@
         "slice": "long_gap_over_45d",
         "n": 901,
         "auroc": 0.6647935507273568,
-        "ece": 0.06872996776529056
+        "ece": 0.06872996776529056,
+        "postHocPlatt": {
+          "method": "Logistic regression on the logit of the fused probability, fit on the calibration slice and scored on the test slice. Monotonic, so AUROC is unchanged.",
+          "auroc": 0.6647935507273568,
+          "ece": 0.04400042088282889,
+          "nCalibration": 897
+        }
       },
       {
         "slice": "latent_vkorc1_d36y",
@@ -304,7 +328,8 @@
       }
     ],
     "treeShapMaxAbsError": 1.3322676295501878e-15,
-    "disclaimer": "Model B is trained only on the mechanistic simulator."
+    "disclaimer": "Model B is trained only on the mechanistic simulator.",
+    "auditNote": "Operating points, the 30-seed null, and slice Platt scores were recomputed from the committed training procedure (seed 20261216) and match the shipped AUROC values. They were not invented. The generator now updates weekly_dose_mg when a dose change occurs; this file still describes the committed fit, where that feature stayed at the visit-0 prescription."
   },
   "modelA": {
     "status": "trained",
@@ -578,6 +603,11 @@
       "name": "oor_ece",
       "passed": true,
       "detail": "ECE 0.0414"
+    },
+    {
+      "name": "shuffled_null_multiseed",
+      "passed": true,
+      "detail": "30 permutations mean AUROC 0.4979 sd 0.0219"
     }
   ]
 }

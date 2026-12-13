@@ -16,6 +16,7 @@ import {
 } from "./engine.ts";
 import { copy, type Copy, type Lang } from "./i18n.ts";
 import { csvCell, exportJson, loadChart, parseImport, saveChart, wipeChart } from "./storage.ts";
+import { assessForm, rawFromChart, type FormRaw } from "./validate.ts";
 
 type Metric = {
   n?: number;
@@ -37,14 +38,29 @@ type Evidence = {
   };
   modelB: {
     low: Metric;
-    high: Metric;
+    high: Metric & {
+      sensitivityAt025?: number;
+      sensitivityAt035?: number;
+      sensitivityAt060?: number;
+      specificityAt025?: number;
+      specificityAt035?: number;
+      specificityAt060?: number;
+    };
     oorDecomposed: Metric;
     baselines: {
       naiveHeuristic: { auroc: number | null };
       logisticRegression: Metric;
       directGbdt: Metric;
       mlp32x16: Metric;
-      shuffledLabelNull: { auroc: number | null };
+      shuffledLabelNull: {
+        auroc: number | null;
+        meanAuroc?: number | null;
+        stdAuroc?: number | null;
+        permutationSeeds?: number;
+        singleSeedAuroc?: number | null;
+        minAuroc?: number | null;
+        maxAuroc?: number | null;
+      };
     };
     conformal: {
       qHat: number;
@@ -53,7 +69,13 @@ type Evidence = {
       multiStateFraction: number;
     };
     reliabilityLow: { vennAbers: { lo: number; hi: number; n: number; confidence: number; observed: number }[] };
-    fairness: { slice: string; n: number; auroc: number | null; ece: number | null }[];
+    fairness: {
+      slice: string;
+      n: number;
+      auroc: number | null;
+      ece: number | null;
+      postHocPlatt?: { method: string; auroc: number | null; ece: number | null; nCalibration: number };
+    }[];
     treeShapMaxAbsError: number;
     disclaimer: string;
   };
@@ -62,7 +84,7 @@ type Evidence = {
     nAnalyzed: number;
     label: string;
     whyClinicalOnlyIsDeployed: string;
-    clinicalOnly: Metric;
+    clinicalOnly: Metric & { sensitivityAt060?: number };
     withDoseUpperBound: Metric;
     ancestryOnClinicalModel: { race: string; n: number; auroc: number | null; ece: number | null }[];
     alleleCounts: { n: number; cyp2c9_star5: number; cyp2c9_star6: number; cyp2c9_star8: number; cyp2c9_star11: number; note: string };
@@ -93,10 +115,10 @@ function num(value: number | null | undefined, digits = 3): string {
   return value.toFixed(digits);
 }
 
-function rangeText(lo: number, hi: number): string {
+function rangeText(lo: number, hi: number, joinWord: string): string {
   const a = num(lo, 2);
   const b = num(hi, 2);
-  return a === b ? a : `${a} to ${b}`;
+  return a === b ? a : `${a} ${joinWord} ${b}`;
 }
 
 function addDays(iso: string, days: number): string {
@@ -117,6 +139,11 @@ function dualDate(iso: string, lang: Lang): string {
   const eth = formatEthiopian(iso, lang);
   if (!eth) return iso;
   return lang === "am" ? `${eth} (${iso})` : `${iso} (${eth})`;
+}
+
+function validDateLabel(iso: string, lang: Lang): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !Number.isFinite(Date.parse(iso))) return "";
+  return dualDate(iso, lang);
 }
 
 const RULE_KEY: Record<RuleCode, keyof Copy> = {
@@ -183,6 +210,7 @@ export function WesenApp() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadTick, setLoadTick] = useState(0);
   const [chart, setChart] = useState<ChartInput>(demoCases[0].input);
+  const [raw, setRaw] = useState<FormRaw>(() => rawFromChart(demoCases[0].input));
   const [activeCase, setActiveCase] = useState(demoCases[0].id);
   const [note, setNote] = useState("");
   const [hydrated, setHydrated] = useState(false);
@@ -245,7 +273,9 @@ export function WesenApp() {
           setWhatMissed(saved.missedDoses7d);
           setWhatVitk(saved.vitkShift);
           setWhatHerbal(saved.herbal);
-          const last = [...saved.inrs].sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+          const ordered = [...saved.inrs].sort((a, b) => a.date.localeCompare(b.date));
+          const last = ordered[ordered.length - 1];
+          setRaw(rawFromChart(saved));
           if (last) {
             const ms = Date.parse(saved.asOf) - Date.parse(last.date);
             if (Number.isFinite(ms)) setWhatDays(Math.max(0, Math.round(ms / 86400000)));
@@ -269,26 +299,50 @@ export function WesenApp() {
     return () => window.clearTimeout(id);
   }, [chart, hydrated, t.saved]);
 
-  const result = useMemo(() => (bundle && chart.inrs.length ? infer(bundle, chart) : null), [bundle, chart]);
+  const messages = useMemo(
+    () => ({
+      age: t.errAge,
+      weight: t.errWeight,
+      height: t.errHeight,
+      months: t.errMonths,
+      comorbid: t.errComorbid,
+      dose: t.errDose,
+      missed: t.errMissed,
+      date: t.errDate,
+      inr: t.errInr,
+    }),
+    [t],
+  );
+  const assessed = useMemo(() => assessForm(chart, raw, messages), [chart, raw, messages]);
+  const scored = assessed.chart;
+
+  useEffect(() => {
+    if (!scored) return;
+    setChart((current) => (JSON.stringify(current) === JSON.stringify(scored) ? current : scored));
+  }, [scored]);
+
+  const result = useMemo(() => (bundle && scored && scored.inrs.length ? infer(bundle, scored) : null), [bundle, scored]);
   const hypothetical = useMemo(() => {
-    if (!bundle) return null;
+    if (!bundle || !scored) return null;
     const next = shiftGap(
-      { ...chart, missedDoses7d: whatMissed, vitkShift: whatVitk, herbal: whatHerbal },
+      { ...scored, missedDoses7d: whatMissed, vitkShift: whatVitk, herbal: whatHerbal },
       whatDays,
     );
     return next.inrs.length ? infer(bundle, next) : null;
-  }, [bundle, chart, whatDays, whatHerbal, whatMissed, whatVitk]);
+  }, [bundle, scored, whatDays, whatHerbal, whatMissed, whatVitk]);
 
   function applyCase(item: DemoCase) {
     setChart(item.input);
+    setRaw(rawFromChart(item.input));
     setActiveCase(item.id);
     setWhatMissed(item.input.missedDoses7d);
     setWhatVitk(item.input.vitkShift);
     setWhatHerbal(item.input.herbal);
-    const last = [...item.input.inrs].sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+    const ordered = [...item.input.inrs].sort((a, b) => a.date.localeCompare(b.date));
+    const last = ordered[ordered.length - 1];
     if (last) {
       const ms = Date.parse(item.input.asOf) - Date.parse(last.date);
-      setWhatDays(Math.max(0, Math.round(ms / 86400000)));
+      if (Number.isFinite(ms)) setWhatDays(Math.max(0, Math.round(ms / 86400000)));
     }
     setTab("chart");
   }
@@ -302,9 +356,9 @@ export function WesenApp() {
     patch({ valveSite: site, indicationValve: site !== "none" });
   }
 
-  const site = valveSiteOf(chart);
+  const site = valveSiteOf(scored ?? chart);
   const band = targetsFor(site);
-  const ttr = ttrReport(chart.inrs, band.low, band.high, chart.asOf);
+  const ttr = scored ? ttrReport(scored.inrs, band.low, band.high, scored.asOf) : null;
   const codes = ruleCodes(chart);
 
   return (
@@ -317,7 +371,7 @@ export function WesenApp() {
           <span className="mark" aria-hidden="true" />
           <div>
             <p className="brand-name">
-              {t.brand} <span className="brand-am">{t.brandMark}</span>
+              {t.brand} <span className="brand-am" lang="am">{t.brandMark}</span>
             </p>
             <p className="tag">{t.tagline}</p>
           </div>
@@ -354,7 +408,7 @@ export function WesenApp() {
           </article>
           <article>
             <strong>{t.kpiZero}</strong>
-            <span>{t.cited}</span>
+            <span>{t.kpiLocal}</span>
           </article>
         </div>
       </details>
@@ -394,21 +448,54 @@ export function WesenApp() {
         )}
       </div>
 
-      <nav className="tabs" aria-label="Sections">
-        {(["chart", "whatif", "evidence", "book"] as const).map((id) => (
-          <button key={id} type="button" className={tab === id ? "on" : ""} onClick={() => setTab(id)} aria-pressed={tab === id}>
+      <nav className="tabs" role="tablist" aria-label="Sections">
+        {(["chart", "whatif", "evidence", "book"] as const).map((id, index, ids) => (
+          <button
+            key={id}
+            id={`tab-${id}`}
+            type="button"
+            role="tab"
+            className={tab === id ? "on" : ""}
+            aria-selected={tab === id}
+            aria-controls={id === "chart" ? "chart" : `panel-${id}`}
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => setTab(id)}
+            onKeyDown={(event) => {
+              const key = event.key;
+              let next = index;
+              if (key === "ArrowRight") next = (index + 1) % ids.length;
+              else if (key === "ArrowLeft") next = (index - 1 + ids.length) % ids.length;
+              else if (key === "Home") next = 0;
+              else if (key === "End") next = ids.length - 1;
+              else return;
+              event.preventDefault();
+              const target = ids[next];
+              setTab(target);
+              requestAnimationFrame(() => document.getElementById(`tab-${target}`)?.focus());
+            }}
+          >
             {t[id]}
           </button>
         ))}
       </nav>
 
-      <main id="chart" tabIndex={-1}>
+      <main>
       {tab === "chart" ? (
-        <div className="layout">
+        <div className="layout" id="chart" role="tabpanel" aria-labelledby="tab-chart" tabIndex={-1}>
           <section className="panel result">
             <RuleCard t={t} codes={codes} alert={!result && codes.includes("emergency")} />
             {result ? <ResultView t={t} lang={lang} result={result} /> : null}
-            <TtrBlock t={t} lang={lang} report={ttr} />
+            {!scored ? <p className="field-err" role="status">{t.scoreHeld}</p> : null}
+            {scored && !bundle && !loadFailed ? <LoadingPanel label={t.loading} /> : null}
+            {loadFailed && !result ? (
+              <p className="field-err">
+                {t.loadErr}{" "}
+                <button type="button" onClick={() => setLoadTick((tick) => tick + 1)}>
+                  {t.retry}
+                </button>
+              </p>
+            ) : null}
+            {ttr ? <TtrBlock t={t} lang={lang} report={ttr} /> : null}
             {note ? <p className="muted">{note}</p> : null}
           </section>
 
@@ -422,7 +509,16 @@ export function WesenApp() {
             <div className="grid2">
               <label>
                 {t.age}
-                <input type="number" min={15} max={100} value={chart.age} onChange={(e) => patch({ age: Number(e.target.value) })} />
+                <input
+                  type="number"
+                  min={1}
+                  max={110}
+                  value={raw.age}
+                  aria-invalid={assessed.errors.age ? true : undefined}
+                  aria-describedby={assessed.errors.age ? "err-age" : undefined}
+                  onChange={(e) => setRaw((current) => ({ ...current, age: e.target.value }))}
+                />
+                {assessed.errors.age ? <small id="err-age" className="field-err">{assessed.errors.age}</small> : null}
               </label>
               <fieldset>
                 <legend>{t.sex}</legend>
@@ -435,19 +531,55 @@ export function WesenApp() {
               </fieldset>
               <label>
                 {t.weight}
-                <input type="number" min={30} max={180} value={chart.weightKg} onChange={(e) => patch({ weightKg: Number(e.target.value) })} />
+                <input
+                  type="number"
+                  min={10}
+                  max={250}
+                  value={raw.weightKg}
+                  aria-invalid={assessed.errors.weightKg ? true : undefined}
+                  aria-describedby={assessed.errors.weightKg ? "err-weight" : undefined}
+                  onChange={(e) => setRaw((current) => ({ ...current, weightKg: e.target.value }))}
+                />
+                {assessed.errors.weightKg ? <small id="err-weight" className="field-err">{assessed.errors.weightKg}</small> : null}
               </label>
               <label>
                 {t.height}
-                <input type="number" min={120} max={210} value={chart.heightCm} onChange={(e) => patch({ heightCm: Number(e.target.value) })} />
+                <input
+                  type="number"
+                  min={50}
+                  max={240}
+                  value={raw.heightCm}
+                  aria-invalid={assessed.errors.heightCm ? true : undefined}
+                  aria-describedby={assessed.errors.heightCm ? "err-height" : undefined}
+                  onChange={(e) => setRaw((current) => ({ ...current, heightCm: e.target.value }))}
+                />
+                {assessed.errors.heightCm ? <small id="err-height" className="field-err">{assessed.errors.heightCm}</small> : null}
               </label>
               <label>
                 {t.months}
-                <input type="number" min={0} max={240} value={chart.monthsOnWarfarin} onChange={(e) => patch({ monthsOnWarfarin: Number(e.target.value) })} />
+                <input
+                  type="number"
+                  min={0}
+                  max={240}
+                  value={raw.monthsOnWarfarin}
+                  aria-invalid={assessed.errors.monthsOnWarfarin ? true : undefined}
+                  aria-describedby={assessed.errors.monthsOnWarfarin ? "err-months" : undefined}
+                  onChange={(e) => setRaw((current) => ({ ...current, monthsOnWarfarin: e.target.value }))}
+                />
+                {assessed.errors.monthsOnWarfarin ? <small id="err-months" className="field-err">{assessed.errors.monthsOnWarfarin}</small> : null}
               </label>
               <label>
                 {t.comorbid}
-                <input type="number" min={0} max={12} value={chart.comorbidityCount} onChange={(e) => patch({ comorbidityCount: Number(e.target.value) })} />
+                <input
+                  type="number"
+                  min={0}
+                  max={12}
+                  value={raw.comorbidityCount}
+                  aria-invalid={assessed.errors.comorbidityCount ? true : undefined}
+                  aria-describedby={assessed.errors.comorbidityCount ? "err-comorbid" : undefined}
+                  onChange={(e) => setRaw((current) => ({ ...current, comorbidityCount: e.target.value }))}
+                />
+                {assessed.errors.comorbidityCount ? <small id="err-comorbid" className="field-err">{assessed.errors.comorbidityCount}</small> : null}
               </label>
             </div>
             <fieldset>
@@ -464,56 +596,86 @@ export function WesenApp() {
             </fieldset>
             <label>
               {t.dose}
-              <input type="number" min={0} max={150} step={0.5} value={chart.weeklyDoseMg} onChange={(e) => patch({ weeklyDoseMg: Number(e.target.value) })} />
+              <input
+                type="number"
+                min={0}
+                max={150}
+                step={0.5}
+                value={raw.weeklyDoseMg}
+                aria-invalid={assessed.errors.weeklyDoseMg ? true : undefined}
+                aria-describedby={assessed.errors.weeklyDoseMg ? "err-dose" : undefined}
+                onChange={(e) => setRaw((current) => ({ ...current, weeklyDoseMg: e.target.value }))}
+              />
               <small>{t.doseHint}</small>
+              {assessed.errors.weeklyDoseMg ? <small id="err-dose" className="field-err">{assessed.errors.weeklyDoseMg}</small> : null}
             </label>
             <label>
               {t.asof}
-              <input type="date" value={chart.asOf} onChange={(e) => patch({ asOf: e.target.value })} />
-              <span className="eth-date">{dualDate(chart.asOf, lang)}</span>
+              <input
+                type="date"
+                value={raw.asOf}
+                aria-invalid={assessed.errors.asOf ? true : undefined}
+                aria-describedby={assessed.errors.asOf ? "err-asof" : undefined}
+                onChange={(e) => setRaw((current) => ({ ...current, asOf: e.target.value }))}
+              />
+              {assessed.errors.asOf ? <small id="err-asof" className="field-err">{assessed.errors.asOf}</small> : null}
+              <span className="eth-date">{validDateLabel(raw.asOf, lang)}</span>
             </label>
 
             <div className="log-head">
               <h3>{t.inrLog}</h3>
-              <button type="button" onClick={() => patch({ inrs: [...chart.inrs, { date: chart.asOf, inr: 2.5 }] })}>
+              <button
+                type="button"
+                onClick={() => setRaw((current) => ({ ...current, inrs: [...current.inrs, { date: current.asOf || chart.asOf, inr: "2.5" }] }))}
+              >
                 {t.addInr}
               </button>
             </div>
-            <Sparkline points={chart.inrs} low={band.low} high={band.high} />
+            <Sparkline points={scored?.inrs ?? []} low={band.low} high={band.high} />
             <ul className="inr-list">
-              {chart.inrs.map((point, index) => (
+              {raw.inrs.map((point, index) => (
                 <li key={`${point.date}-${index}`}>
                   <label>
                     {t.inrDate}
                     <input
                       type="date"
                       value={point.date}
+                      aria-invalid={assessed.errors.inrs?.[index]?.date ? true : undefined}
+                      aria-describedby={assessed.errors.inrs?.[index]?.date ? `err-date-${index}` : undefined}
                       onChange={(e) => {
-                        const inrs = chart.inrs.map((row, i) => (i === index ? { ...row, date: e.target.value } : row));
-                        patch({ inrs });
+                        const inrs = raw.inrs.map((row, i) => (i === index ? { ...row, date: e.target.value } : row));
+                        setRaw((current) => ({ ...current, inrs }));
                       }}
                     />
-                    <span className="eth-date">{dualDate(point.date, lang)}</span>
+                    {assessed.errors.inrs?.[index]?.date ? (
+                      <small id={`err-date-${index}`} className="field-err">{assessed.errors.inrs[index]?.date}</small>
+                    ) : null}
+                    <span className="eth-date">{validDateLabel(point.date, lang)}</span>
                   </label>
                   <label>
                     {t.inrValue}
                     <input
                       type="number"
-                      min={0}
-                      max={20}
+                      min={0.5}
+                      max={12}
                       step={0.1}
                       value={point.inr}
+                      aria-invalid={assessed.errors.inrs?.[index]?.inr ? true : undefined}
+                      aria-describedby={assessed.errors.inrs?.[index]?.inr ? `err-inr-${index}` : undefined}
                       onChange={(e) => {
-                        const inrs = chart.inrs.map((row, i) => (i === index ? { ...row, inr: Number(e.target.value) } : row));
-                        patch({ inrs });
+                        const inrs = raw.inrs.map((row, i) => (i === index ? { ...row, inr: e.target.value } : row));
+                        setRaw((current) => ({ ...current, inrs }));
                       }}
                     />
+                    {assessed.errors.inrs?.[index]?.inr ? (
+                      <small id={`err-inr-${index}`} className="field-err">{assessed.errors.inrs[index]?.inr}</small>
+                    ) : null}
                   </label>
                   <button
                     type="button"
                     className="remove-inr"
                     aria-label={`${t.remove} INR ${point.inr} from ${point.date}`}
-                    onClick={() => patch({ inrs: chart.inrs.filter((_, i) => i !== index) })}
+                    onClick={() => setRaw((current) => ({ ...current, inrs: current.inrs.filter((_, i) => i !== index) }))}
                   >
                     {t.remove}
                   </button>
@@ -533,7 +695,16 @@ export function WesenApp() {
             <Check label={t.doseChange} checked={chart.recentDoseChange} onChange={(v) => patch({ recentDoseChange: v })} />
             <label>
               {t.missed}
-              <input type="number" min={0} max={7} value={chart.missedDoses7d} onChange={(e) => patch({ missedDoses7d: Number(e.target.value) })} />
+              <input
+                type="number"
+                min={0}
+                max={7}
+                value={raw.missedDoses7d}
+                aria-invalid={assessed.errors.missedDoses7d ? true : undefined}
+                aria-describedby={assessed.errors.missedDoses7d ? "err-missed" : undefined}
+                onChange={(e) => setRaw((current) => ({ ...current, missedDoses7d: e.target.value }))}
+              />
+              {assessed.errors.missedDoses7d ? <small id="err-missed" className="field-err">{assessed.errors.missedDoses7d}</small> : null}
             </label>
             <label>
               {t.vitk}
@@ -563,43 +734,59 @@ export function WesenApp() {
         </div>
       ) : null}
 
-      {tab === "whatif" && result && hypothetical ? (
-        <section className="panel what">
-          <h2>{t.whatif}</h2>
-          <p>{t.whatLead}</p>
-          <p className="muted">{t.apply}</p>
-          <label>
-            {t.missed}: {whatMissed}
-            <input type="range" min={0} max={7} value={whatMissed} onChange={(e) => setWhatMissed(Number(e.target.value))} />
-          </label>
-          <label>
-            {t.vitk}
-            <select value={String(whatVitk)} onChange={(e) => setWhatVitk(Number(e.target.value) as -1 | 0 | 1)}>
-              <option value="0">{t.vitkSteady}</option>
-              <option value="1">{t.vitkUp}</option>
-              <option value="-1">{t.vitkDown}</option>
-            </select>
-          </label>
-          <Check label={t.herbal} checked={whatHerbal} onChange={setWhatHerbal} />
-          <label>
-            {t.daysGap}: {whatDays}
-            <input type="range" min={7} max={120} value={whatDays} onChange={(e) => setWhatDays(Number(e.target.value))} />
-          </label>
-          <div className="compare">
-            <div>
-              <h3>{t.chart}</h3>
-              <ResultView t={t} lang={lang} result={result} compact />
-            </div>
-            <div>
-              <h3>{t.whatif}</h3>
-              <ResultView t={t} lang={lang} result={hypothetical} compact />
-            </div>
-          </div>
-        </section>
+      {tab === "whatif" ? (
+        <div id="panel-whatif" role="tabpanel" aria-labelledby="tab-whatif" tabIndex={-1}>
+          {bundle && result && hypothetical ? (
+            <section className="panel what">
+              <h2>{t.whatif}</h2>
+              <p>{t.whatLead}</p>
+              <p className="muted">{t.apply}</p>
+              <label>
+                {t.missed}: {whatMissed}
+                <input type="range" min={0} max={7} value={whatMissed} onChange={(e) => setWhatMissed(Number(e.target.value))} />
+              </label>
+              <label>
+                {t.vitk}
+                <select value={String(whatVitk)} onChange={(e) => setWhatVitk(Number(e.target.value) as -1 | 0 | 1)}>
+                  <option value="0">{t.vitkSteady}</option>
+                  <option value="1">{t.vitkUp}</option>
+                  <option value="-1">{t.vitkDown}</option>
+                </select>
+              </label>
+              <Check label={t.herbal} checked={whatHerbal} onChange={setWhatHerbal} />
+              <label>
+                {t.daysGap}: {whatDays}
+                <input type="range" min={7} max={120} value={whatDays} onChange={(e) => setWhatDays(Number(e.target.value))} />
+              </label>
+              <div className="compare">
+                <div>
+                  <h3>{t.chart}</h3>
+                  <ResultView t={t} lang={lang} result={result} compact />
+                </div>
+                <div>
+                  <h3>{t.whatif}</h3>
+                  <ResultView t={t} lang={lang} result={hypothetical} compact />
+                </div>
+              </div>
+            </section>
+          ) : (
+            <LoadingPanel
+              label={loadFailed ? t.loadErr : !bundle ? t.loading : t.whatNeed}
+              failed={loadFailed}
+              retryLabel={t.retry}
+              onRetry={() => setLoadTick((tick) => tick + 1)}
+            />
+          )}
+        </div>
       ) : null}
 
-      {tab === "evidence" ? <EvidencePanel t={t} evidence={evidence} failed={loadFailed} /> : null}
+      {tab === "evidence" ? (
+        <div id="panel-evidence" role="tabpanel" aria-labelledby="tab-evidence" tabIndex={-1}>
+          <EvidencePanel t={t} evidence={evidence} failed={loadFailed} onRetry={() => setLoadTick((tick) => tick + 1)} />
+        </div>
+      ) : null}
       {tab === "book" ? (
+        <div id="panel-book" role="tabpanel" aria-labelledby="tab-book" tabIndex={-1}>
         <Book
           t={t}
           lang={lang}
@@ -611,13 +798,16 @@ export function WesenApp() {
           }}
           onImport={(text) => {
             try {
-              setChart(parseImport(text));
+              const next = parseImport(text);
+              setChart(next);
+              setRaw(rawFromChart(next));
               setActiveCase("custom");
             } catch {
               setNote(t.importErr);
             }
           }}
         />
+        </div>
       ) : null}
       </main>
       <footer className="foot">{t.brand}</footer>
@@ -689,8 +879,8 @@ function ResultView({
         <p>{text.body}</p>
       </div>
       <div className="meters">
-        <Meter title={t.clot} p={result.pLow} p0={result.p0Low} p1={result.p1Low} tone="clot" interval={t.interval} />
-        <Meter title={t.bleed} p={result.pHigh} p0={result.p0High} p1={result.p1High} tone="bleed" interval={t.interval} />
+        <Meter title={t.clot} p={result.pLow} p0={result.p0Low} p1={result.p1Low} tone="clot" interval={t.interval} join={t.rangeJoin} />
+        <Meter title={t.bleed} p={result.pHigh} p0={result.p0High} p1={result.p1High} tone="bleed" interval={t.interval} join={t.rangeJoin} />
       </div>
       <p className="set">
         <span>{t.conformal}</span>
@@ -702,7 +892,7 @@ function ResultView({
         <strong>{result.heightened ? t.heightened : t.standard}</strong>
         <span>
           {" "}
-          {pct(result.sensitivityP)} ({rangeText(result.sensitivityP0, result.sensitivityP1)})
+          {pct(result.sensitivityP)} ({rangeText(result.sensitivityP0, result.sensitivityP1, t.rangeJoin)})
         </span>
       </p>
       {!compact ? <p className="muted">{t.sensitivityNote}</p> : null}
@@ -720,7 +910,7 @@ function ResultView({
   );
 }
 
-function Meter({ title, p, p0, p1, tone, interval }: { title: string; p: number; p0: number; p1: number; tone: string; interval: string }) {
+function Meter({ title, p, p0, p1, tone, interval, join }: { title: string; p: number; p0: number; p1: number; tone: string; interval: string; join: string }) {
   return (
     <article className={`meter ${tone}`}>
       <h3>{title}</h3>
@@ -730,7 +920,7 @@ function Meter({ title, p, p0, p1, tone, interval }: { title: string; p: number;
         <span className="markpoint" style={{ left: `${p * 100}%` }} />
       </div>
       <p className="muted">
-        {interval} {rangeText(p0, p1)}
+        {interval} {rangeText(p0, p1, join)}
       </p>
     </article>
   );
@@ -753,8 +943,49 @@ function Waterfall({ rows, label }: { rows: { name: string; value: number }[]; l
   );
 }
 
-function EvidencePanel({ t, evidence, failed }: { t: Copy; evidence: Evidence | null; failed: boolean }) {
-  if (!evidence) return <p className="panel">{failed ? t.loadErr : t.evidenceLoading}</p>;
+function LoadingPanel({
+  label,
+  failed = false,
+  retryLabel,
+  onRetry,
+}: {
+  label: string;
+  failed?: boolean;
+  retryLabel?: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <section className="panel skeleton" role="status">
+      <p>{label}</p>
+      {failed && onRetry ? (
+        <button type="button" onClick={onRetry}>
+          {retryLabel}
+        </button>
+      ) : (
+        <>
+          <div className="sk-line" />
+          <div className="sk-line short" />
+          <div className="sk-line" />
+        </>
+      )}
+    </section>
+  );
+}
+
+function EvidencePanel({
+  t,
+  evidence,
+  failed,
+  onRetry,
+}: {
+  t: Copy;
+  evidence: Evidence | null;
+  failed: boolean;
+  onRetry: () => void;
+}) {
+  if (!evidence) {
+    return <LoadingPanel label={failed ? t.loadErr : t.evidenceLoading} failed={failed} retryLabel={t.retry} onRetry={onRetry} />;
+  }
   const b = evidence.modelB;
   const rows: { name: string; auroc: number | null; prAuc?: number | null; brier?: number; ece?: number | null }[] = [
     { name: "directional low", ...b.low },
@@ -772,6 +1003,7 @@ function EvidencePanel({ t, evidence, failed }: { t: Copy; evidence: Evidence | 
     <section className="panel evidence">
       <h2>{t.evidence}</h2>
       <p>{t.evidenceLead}</p>
+      <p>{t.disclosureLead}</p>
       <p className="badges">
         <span>{t.simBadge}</span>
         <span>{t.realBadge}</span>
@@ -779,6 +1011,7 @@ function EvidencePanel({ t, evidence, failed }: { t: Copy; evidence: Evidence | 
       <p className="muted">
         {sim.label}. Patients {sim.nPatients}, transitions {sim.nTransitions}, mean Rosendaal TTR {pct(sim.meanRosendaalTtr)}. Mix: below {pct(sim.fractionSubtherapeutic, 0)}, in range {pct(sim.fractionInRange, 0)}, above {pct(sim.fractionSupratherapeutic, 0)}.
       </p>
+      <p className="swipe-cue">{t.swipe}</p>
       <div className="table-wrap">
         <table>
           <caption>Held-out simulator metrics</caption>
@@ -806,10 +1039,23 @@ function EvidencePanel({ t, evidence, failed }: { t: Copy; evidence: Evidence | 
       </div>
       <p>{t.mlpNote}</p>
       <p>
+        Shuffled-label null, single permutation AUROC {num(b.baselines.shuffledLabelNull.singleSeedAuroc ?? b.baselines.shuffledLabelNull.auroc)}.
+        {b.baselines.shuffledLabelNull.meanAuroc != null
+          ? ` ${b.baselines.shuffledLabelNull.permutationSeeds} further label permutations: mean ${num(b.baselines.shuffledLabelNull.meanAuroc)}, sd ${num(b.baselines.shuffledLabelNull.stdAuroc)}, range ${num(b.baselines.shuffledLabelNull.minAuroc)} to ${num(b.baselines.shuffledLabelNull.maxAuroc)}. The single seed can sit above 0.50. The mean does not.`
+          : ""}
+      </p>
+      {b.high.sensitivityAt025 != null ? (
+        <p>
+          Bleed-risk (high INR) sensitivity after Venn-ABERS: {pct(b.high.sensitivityAt025)} at 0.25, {pct(b.high.sensitivityAt035)} at 0.35, and {pct(b.high.sensitivityAt060)} at 0.60.
+          Specificity at those cuts: {pct(b.high.specificityAt025)}, {pct(b.high.specificityAt035)}, {pct(b.high.specificityAt060)}. The 0.60 cut is specific and misses most bleeds.
+        </p>
+      ) : null}
+      <p>
         Conformal q {num(b.conformal.qHat)}, coverage {pct(b.conformal.empiricalCoverage)}, mean set size {num(b.conformal.averageSetSize, 2)}, multi-state {pct(b.conformal.multiStateFraction)}. TreeSHAP max abs error {b.treeShapMaxAbsError.toExponential(2)}. {b.disclaimer}
       </p>
       <Reliability bins={b.reliabilityLow.vennAbers} />
       <h3>Fairness slices (simulator, out of range)</h3>
+      <p className="swipe-cue">{t.swipe}</p>
       <div className="table-wrap">
         <table>
           <thead>
@@ -832,14 +1078,31 @@ function EvidencePanel({ t, evidence, failed }: { t: Copy; evidence: Evidence | 
           </tbody>
         </table>
       </div>
+      {b.fairness
+        .filter((row) => row.postHocPlatt)
+        .map((row) => (
+          <p key={`${row.slice}-platt`}>
+            Post-hoc Platt on {row.slice}: calibration n {row.postHocPlatt?.nCalibration}, test ECE {num(row.ece)} to {num(row.postHocPlatt?.ece)}, AUROC stays {num(row.postHocPlatt?.auroc)}. {row.postHocPlatt?.method}
+          </p>
+        ))}
       <h3>Model A, IWPC clinical only</h3>
       <p>{evidence.modelA.whyClinicalOnlyIsDeployed}</p>
       <p>
-        Analyzed {evidence.modelA.nAnalyzed} of {evidence.modelA.nWithRecordedDose} rows with a recorded dose. Raw rows committed: {evidence.modelA.rawRowsCommitted ? "yes" : "no"}. Label: {evidence.modelA.label}. Held-out AUROC {num(evidence.modelA.clinicalOnly.auroc)}, ECE {num(evidence.modelA.clinicalOnly.ece)}. Dose-included upper bound AUROC {num(evidence.modelA.withDoseUpperBound.auroc)} (leakage, not deployed).
+        Analyzed {evidence.modelA.nAnalyzed} of {evidence.modelA.nWithRecordedDose} rows with a recorded dose. Raw rows committed: {evidence.modelA.rawRowsCommitted ? "yes" : "no"}. Label: {evidence.modelA.label}. Held-out AUROC {num(evidence.modelA.clinicalOnly.auroc)}, ECE {num(evidence.modelA.clinicalOnly.ece)}, sensitivity at 0.60 {pct(evidence.modelA.clinicalOnly.sensitivityAt060)}. Dose-included upper bound AUROC {num(evidence.modelA.withDoseUpperBound.auroc)} (leakage, not deployed).
+      </p>
+      <p>
+        {(() => {
+          const black = evidence.modelA.ancestryOnClinicalModel.find((row) => row.race === "Black or African American");
+          const white = evidence.modelA.ancestryOnClinicalModel.find((row) => row.race === "White");
+          const asian = evidence.modelA.ancestryOnClinicalModel.find((row) => row.race === "Asian");
+          const ratio = black?.ece && white?.ece ? black.ece / white.ece : null;
+          return `Ancestry ECE on that clinical-only model: Black or African American ${num(black?.ece)} (n ${black?.n ?? "n/a"}), White ${num(white?.ece)}, Asian ${num(asian?.ece)}. Black or African American ECE is ${ratio === null ? "n/a" : ratio.toFixed(2)} times the White ECE on this split.`;
+        })()}
       </p>
       <p className="muted">
         CYP2C9 counts in the analyzed file (n {alleles.n}): *5 {alleles.cyp2c9_star5}, *6 {alleles.cyp2c9_star6}, *8 {alleles.cyp2c9_star8}, *11 {alleles.cyp2c9_star11}. {alleles.note}
       </p>
+      <p className="swipe-cue">{t.swipe}</p>
       <div className="table-wrap">
         <table>
           <caption>Ancestry on the held-out clinical model</caption>

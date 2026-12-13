@@ -119,6 +119,11 @@ def binary_report(y, p) -> dict:
         "brier": float(brier_score_loss(y, p)),
         "ece": ece,
         "sensitivityAt060": float(((p >= 0.60) & (y == 1)).sum() / max(float(y.sum()), 1.0)),
+        "sensitivityAt025": float(((p >= 0.25) & (y == 1)).sum() / max(float(y.sum()), 1.0)),
+        "sensitivityAt035": float(((p >= 0.35) & (y == 1)).sum() / max(float(y.sum()), 1.0)),
+        "specificityAt060": float(((p < 0.60) & (y == 0)).sum() / max(float((y == 0).sum()), 1.0)),
+        "specificityAt025": float(((p < 0.25) & (y == 0)).sum() / max(float((y == 0).sum()), 1.0)),
+        "specificityAt035": float(((p < 0.35) & (y == 0)).sum() / max(float((y == 0).sum()), 1.0)),
         "reliability": rows,
     }
 
@@ -366,6 +371,13 @@ def train_once():
     shuffled = y_oor[part["fit"]].copy()
     np.random.Generator(np.random.PCG64(SEED + 3)).shuffle(shuffled)
     null_model = fit_gbdt(x[part["fit"]], shuffled, NULL_TREES, SEED + 4)
+    null_seed_scores = []
+    for perm_i in range(30):
+        perm = y_oor[part["fit"]].copy()
+        np.random.Generator(np.random.PCG64(SEED + 100 + perm_i)).shuffle(perm)
+        perm_model = fit_gbdt(x[part["fit"]], perm, NULL_TREES, SEED + 200 + perm_i)
+        null_seed_scores.append(safe_auroc(y_oor[part["test"]], perm_model.predict_proba(x[part["test"]])[:, 1]))
+    null_arr = np.asarray([score for score in null_seed_scores if score is not None], dtype=float)
     logistic = make_pipeline(StandardScaler(), LogisticRegression(max_iter=400, random_state=SEED))
     logistic.fit(x[part["fit"]], y_oor[part["fit"]].astype(int))
     mlp = make_pipeline(StandardScaler(), MLPClassifier(hidden_layer_sizes=(32, 16), max_iter=80, random_state=SEED))
@@ -485,7 +497,15 @@ def train_once():
                 "logisticRegression": strip_reliability(binary_report(y_oor[te], logistic.predict_proba(x[te])[:, 1])),
                 "directGbdt": strip_reliability(binary_report(y_oor[te], direct.predict_proba(x[te])[:, 1])),
                 "mlp32x16": strip_reliability(binary_report(y_oor[te], mlp.predict_proba(x[te])[:, 1])),
-                "shuffledLabelNull": {"auroc": safe_auroc(y_oor[te], null_model.predict_proba(x[te])[:, 1])},
+                "shuffledLabelNull": {
+                    "auroc": safe_auroc(y_oor[te], null_model.predict_proba(x[te])[:, 1]),
+                    "singleSeedAuroc": safe_auroc(y_oor[te], null_model.predict_proba(x[te])[:, 1]),
+                    "permutationSeeds": int(null_arr.size),
+                    "meanAuroc": float(null_arr.mean()) if null_arr.size else None,
+                    "stdAuroc": float(null_arr.std(ddof=1)) if null_arr.size > 1 else None,
+                    "minAuroc": float(null_arr.min()) if null_arr.size else None,
+                    "maxAuroc": float(null_arr.max()) if null_arr.size else None,
+                },
             },
             "conformal": {
                 "alpha": 0.10,

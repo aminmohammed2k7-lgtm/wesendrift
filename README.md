@@ -42,18 +42,22 @@ These figures are the committed training run, not a planning target.
 | Small MLP on the same label | 0.742 (beats the fused score) |
 | Logistic regression out-of-range | 0.645 |
 | Direct gradient-boosted out-of-range | 0.695 |
-| Shuffled-label null | 0.533 |
+| Shuffled-label null, one permutation | 0.533 |
+| Shuffled-label null, 30 permutations | mean 0.498, sd 0.022 |
+| Bleed-risk sensitivity at 0.60 / 0.35 / 0.25 | 40.8% / 73.1% / 74.8% |
+| Model A clinical-only AUROC | 0.748 |
+| Model A clinical-only sensitivity at 0.60 | 20.4% |
+| Model A ECE, Black or African American vs White | 0.131 vs 0.041 (about 3.2 times) |
 | Conformal coverage (target 90%) | 0.895 |
 | TreeSHAP additivity error | 1.33e-15 |
-| Model A clinical-only AUROC | 0.748 |
 | Model A with dose (not deployed) | 1.0 |
 | eICU demo out-of-range AUROC | 0.434 |
 
-A small neural net beats the fused out-of-range score. Triage still uses the two directional models. Age 60 or older and gaps longer than 45 days are weaker slices in the fairness table.
+A small neural net beats the fused out-of-range score. Triage still uses the two directional models. Age 60 or older (AUROC 0.656) and gaps longer than 45 days (AUROC 0.665) are weaker slices. A Platt map fit on the calibration slice lowers those test ECEs to 0.040 and 0.044 without changing AUROC. That map is reported on the Evidence tab. It is not a new dosing rule. The 30-permutation null was recomputed on the committed split. Its mean is 0.498 (sd 0.022). The single 0.533 draw is one unlucky seed, not a signal.
 
 ## What you can try
 
-![Clinic chart](screenshots/app-builder-preview.png)
+![Clinic chart](screenshots/wd-desktop.png)
 
 Open the app and load one of the four clinic cards:
 
@@ -78,7 +82,7 @@ The live app runs entirely in the browser. Chart data stays in IndexedDB on the 
 
 ## Offline architecture
 
-Production builds register `/sw.js` on the same origin only. The worker precaches `/`, the model JSON, and the evidence JSON, then stores later same-origin GET responses so a later load can reuse them. `connect-src` stays `'self'`, so inference does not call a model server. The dev server does not register the worker. This file does not claim an airplane-mode reload; that needs a production offline reload after the worker has controlled the page.
+Production builds register `/sw.js` on the same origin only. The build writes a precache list of the hashed JavaScript, CSS, and font files plus the model JSON. Those immutable files use cache-first with a background refresh. `cache.put` ignores quota failures. `connect-src` stays `'self'`, so inference does not call a model server. The dev server does not register the worker.
 
 Two models, no large language model.
 
@@ -124,7 +128,7 @@ npm run build
 - [NOTICE](NOTICE)
 - [LICENSE](LICENSE) (MIT)
 
-Native speaker review of the Amharic, a filmed clinic demo, and a Devpost submission are outside this repository.
+A screen walkthrough of the five judge steps is at [public/judge-walkthrough.webm](public/judge-walkthrough.webm) and, after deploy, at https://wesendrift.vercel.app/judge-walkthrough.webm. The capture runs 91 seconds. Amharic copy was corrected where a word was the wrong Ge'ez root (laboratory was not sweat). It has still not had a named native clinician review. That limit stays in the app.
 
 ## 90 second judge walkthrough
 
@@ -141,6 +145,7 @@ Native speaker review of the Amharic, a filmed clinic demo, and a Devpost submis
 - Directional low and high AUROC on the simulator are 0.880 and 0.896. The fused out-of-range AUROC is 0.711. A 32 by 16 MLP scores 0.742 on that same fused label and is disclosed as stronger.
 - Model A is the clinical-only model (AUROC 0.748). The with-dose AUROC of 1.0 is a leakage ceiling.
 - eICU demo out-of-range AUROC is 0.434. That is a failed transfer, kept in the evidence tab.
-- Analyzed IWPC rows are 5,996 of 6,037 with a dose. Amharic has not had a native clinical review.
-- Full retraining is not in CI because the IWPC file and the eICU extracts cannot be committed. CI checks the committed evidence file, Python unit checks, TypeScript parity, lint, typecheck, and the production build.
+- Analyzed IWPC rows are 5,996 of 6,037 with a dose. Model A sensitivity at 0.60 is 20.4%. Black or African American ECE on that clinical-only model is 0.131, about 3.2 times the White ECE of 0.041. Asian ECE on the same split is 0.134.
+- The generator now writes the current weekly dose when `recent_dose_change` fires. The committed `wesendrift-v1.json` was fit before that change, so its `weekly_dose_mg` feature is the visit-0 prescription. The Evidence tab says so. A full retrain needs the gitignored IWPC and eICU files and was not invented here.
+- Full retraining is not in CI because the IWPC file and the eICU extracts cannot be committed. CI checks the committed evidence file, Python unit checks, TypeScript parity, lint, typecheck, a Playwright smoke test, and the production build.
 

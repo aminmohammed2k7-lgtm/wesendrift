@@ -13,7 +13,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import pg from "pg";
 import { pendingMigrations } from "./migration-plan.mjs";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -38,6 +37,14 @@ async function main() {
   if (pendingMigrations(entries, []).length === 0) {
     console.log("[migrate] no migrations - nothing to do.");
     return;
+  }
+
+  let pg;
+  try {
+    pg = (await import("pg")).default;
+  } catch {
+    console.error("[migrate] pending SQL exists but the pg package is not installed.");
+    process.exit(1);
   }
 
   const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });

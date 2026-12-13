@@ -13,9 +13,23 @@ BUNDLE = ROOT / "public" / "models" / "wesendrift-v1.json"
 def test_evidence_file_is_honest():
     data = json.loads(EVIDENCE.read_text())
     model_b = data["modelB"]
-    null = model_b["baselines"]["shuffledLabelNull"]["auroc"]
-    assert 0.45 <= null <= 0.55
-    assert model_b["low"]["auroc"] > null
+    null = model_b["baselines"]["shuffledLabelNull"]
+    assert 0.45 <= null["auroc"] <= 0.55
+    assert 0.45 <= null["meanAuroc"] <= 0.55
+    assert null["permutationSeeds"] >= 20
+    assert null["stdAuroc"] < 0.05
+    high = model_b["high"]
+    assert high["sensitivityAt060"] < 0.5
+    assert high["sensitivityAt025"] > high["sensitivityAt060"]
+    assert high["sensitivityAt035"] > high["sensitivityAt060"]
+    slices = {row["slice"]: row for row in model_b["fairness"]}
+    assert slices["age_60_or_older"]["postHocPlatt"]["ece"] < slices["age_60_or_older"]["ece"]
+    assert slices["long_gap_over_45d"]["postHocPlatt"]["ece"] < slices["long_gap_over_45d"]["ece"]
+    black = next(row for row in data["modelA"]["ancestryOnClinicalModel"] if row["race"] == "Black or African American")
+    white = next(row for row in data["modelA"]["ancestryOnClinicalModel"] if row["race"] == "White")
+    assert black["ece"] > white["ece"] * 2
+    assert data["modelA"]["clinicalOnly"]["sensitivityAt060"] < 0.3
+    assert model_b["low"]["auroc"] > null["auroc"]
     assert model_b["high"]["auroc"] > 0.8
     assert model_b["treeShapMaxAbsError"] < 1e-8
     conformal = model_b["conformal"]

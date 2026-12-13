@@ -14,6 +14,14 @@ Lab-recheck priority and education for adults already prescribed warfarin in rhe
 
 Emergency symptoms (prolonged bleeding, black stool, red urine, coughing or vomiting blood, sudden severe headache or vision change, one-sided swelling or chest pain, a newly muffled valve click) skip the model.
 
+## Deployment path
+
+Intended user: a clinician or anticoagulation nurse in an Ethiopian rheumatic-heart or valve clinic, ordering the next INR. Intended place: this browser on the clinic device, after one online visit so the service worker can cache the model. The chart stays in IndexedDB. There is no dosing API.
+
+The priority band orders redraws. It does not choose a dose. A 0.60 cut on the high-INR head is not a rule-out: sensitivity on the committed simulator test split is 0.408 at 0.60, 0.731 at 0.35, and 0.748 at 0.25.
+
+Age 60 or older (AUROC 0.656, ECE 0.094) and gaps over 45 days (AUROC 0.665, ECE 0.069) are weaker slices. A Platt map fit on the calibration patients lowers those test ECEs to 0.040 and 0.044 without changing AUROC. The browser does not apply that map. TreeSHAP explains the score that is shown. The card quotes the slice from `public/models/evidence-v1.json` when the chart matches it.
+
 ## Model B
 
 Two scikit-learn gradient-boosted classifiers, 50 trees each, learning rate 0.06, seed 20261216. Features are the 23 leakage-free fields listed in [ml/features.py](ml/features.py). Leaf values in the exported JSON are already multiplied by the learning rate. The browser walks the same trees.
@@ -45,9 +53,14 @@ Path-dependent TreeSHAP, ported from the official path-dependent algorithm. On 2
 | Direct gradient boosting | 0.695 |
 | Fused directional probabilities | 0.711 |
 | MLP 32 by 16 | 0.742 |
-| Shuffled labels | 0.533 |
+| Shuffled labels, one permutation | 0.533 |
+| Shuffled labels, 30 further permutations | mean 0.498, sd 0.022 |
+
+The single 0.533 draw sits above 0.50. The mean of the further permutations does not. Full values are in the evidence file.
 
 The MLP is better at the fused label. It is not the deployed triage model. Directional AUROCs (0.880 low, 0.896 high) are the scores the two heads were trained for.
+
+The generator now updates `weekly_dose_mg` when `recent_dose_change` is set. The committed JSON was fit before that change, so the dose feature in that file is the visit-0 prescription. A refit was not run here, because the IWPC and eICU files are not in git and inventing a replacement Model A would be a new metric.
 
 ## Fairness
 

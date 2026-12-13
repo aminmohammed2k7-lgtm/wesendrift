@@ -23,6 +23,26 @@ The drift model trains only on [ml/simulate_ethiopian_cohort.py](ml/simulate_eth
 
 The table in Held-out metrics is the simulator test split in [public/models/evidence-v1.json](public/models/evidence-v1.json). Mean Rosendaal TTR 0.316 is the generator, not the 34.5% hospital mean from Teka et al. Do not read AUROC, conformal coverage, or the fairness slices as clinic performance. Model A is the IWPC clinical-only sensitivity badge. The eICU demo is a US intensive-care stress test. Its out-of-range AUROC is 0.434.
 
+## Deployment path
+
+A clinician or anticoagulation nurse uses this page on the clinic device to order the next INR redraw. The chart stays in IndexedDB. One online visit can cache the model file. There is no dosing server and no account.
+
+Do use the priority band. A red-flag symptom skips the model and asks for hospital care today. Do not start, change, or stop warfarin from this screen. Do not treat the simulator as an Ethiopian hospital cohort. Do not treat the eICU result as proof the model travels. Do not use a 0.60 bleed probability as a rule-out: on the committed simulator test split that cut caught 40.8% of high-INR labels, while 0.25 caught 74.8%.
+
+When the chart is age 60 or older, or the gap is over 45 days, the result card quotes that slice from [public/models/evidence-v1.json](public/models/evidence-v1.json). Those slices are weaker (AUROC 0.656 and 0.665). The rule check should lead. A Platt map lowers those test ECEs and is reported only. It is not applied in the browser, so TreeSHAP still matches the score.
+
+## Validated claims
+
+| Claim | Status |
+| --- | --- |
+| Teka et al., 2026, mean TTR 34.5% (n=2,022) | Cited hospital context. It did not train this model. |
+| Fenta et al., 2017, mean INR interval 62.9 days | Cited hospital context. It did not train this model. |
+| Model A clinical-only IWPC badge | Held-out public data. AUROC 0.748. Sensitivity at 0.60 is 20.4%. Black or African American ECE 0.131 vs White 0.041. |
+| Model B drift probabilities | Simulator only. Not validated on Ethiopian charts. |
+| eICU out-of-range AUROC 0.434 | Failed US intensive-care transfer. Shown, not hidden. |
+| Amharic interface | No named clinician review. One known root error (laboratory vs sweat) was corrected. |
+| Shipped `weekly_dose_mg` | Visit-0 prescription. The generator now moves the dose when a change is recorded. The JSON was not refit. |
+
 ## Judge quick start
 
 1. Open [https://wesendrift.vercel.app/](https://wesendrift.vercel.app/).
@@ -128,13 +148,13 @@ npm run build
 - [NOTICE](NOTICE)
 - [LICENSE](LICENSE) (MIT)
 
-A screen walkthrough of the five judge steps is at [public/judge-walkthrough.webm](public/judge-walkthrough.webm) and, after deploy, at https://wesendrift.vercel.app/judge-walkthrough.webm. The capture runs 91 seconds. Amharic copy was corrected where a word was the wrong Ge'ez root (laboratory was not sweat). It has still not had a named native clinician review. That limit stays in the app.
+A screen walkthrough of the five judge steps is at [public/judge-walkthrough.webm](public/judge-walkthrough.webm) and, after deploy, at https://wesendrift.vercel.app/judge-walkthrough.webm. The capture runs 1 minute 39 seconds. Amharic copy was corrected where a word was the wrong Ge'ez root (laboratory was not sweat). It has still not had a named native clinician review. That limit stays in the app.
 
 ## 90 second judge walkthrough
 
 1. Load "Valve + rifampicin + gomen". Confirm a priority recheck driven by sub-therapeutic clot drift, a Venn-ABERS interval, and TreeSHAP bars. The weekly dose field does not change.
 2. Switch to አማርኛ. The same chart stays on screen.
-3. Load "Valve, opposing drugs, 68-day gap". The conformal set should list more than one state, and the page should say not to treat that as a single answer.
+3. Load "Valve, opposing drugs, 68-day gap". The conformal set should list more than one state, the page should say not to treat that as a single answer, and the card should quote the weaker gap-over-45-days slice.
 4. Load "Bleeding red flag". The banner should demand hospital care today. That path does not wait on the probabilities.
 5. Open Evidence. Read the shuffled-label null, the MLP row that beats the fused score, the age 60 slice, and the eICU AUROC below 0.5. Those numbers come from `public/models/evidence-v1.json`.
 

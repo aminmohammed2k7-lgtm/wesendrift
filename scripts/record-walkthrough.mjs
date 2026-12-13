@@ -73,12 +73,17 @@ try {
   await page.waitForTimeout(10000);
   await page.getByRole("button", { name: "ቫልቭ፣ ተቃራኒ መድኃኒቶች፣ 68 ቀን" }).click();
   await page.locator(".uncertain").first().waitFor();
+  await page.locator(".limits").first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(8000);
   await page.locator(".set").first().scrollIntoViewIfNeeded();
-  await page.waitForTimeout(14000);
+  await page.waitForTimeout(8000);
   await page.getByRole("button", { name: "የደም መፍሰስ አደጋ ምልክት" }).click();
   await page.getByRole("alert").first().waitFor();
   await page.waitForTimeout(12000);
   await page.getByRole("tab", { name: "ማስረጃ" }).click();
+  await page.getByRole("heading", { name: "የማሰማራት መንገድ" }).waitFor();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(5000);
   await page.getByText("30 further label permutations").waitFor();
   await page.evaluate(async () => {
     const scroller = document.scrollingElement;

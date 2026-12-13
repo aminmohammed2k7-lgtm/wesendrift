@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { demoCases, RED_FLAGS } from "./cases.ts";
 import { assessForm, boundedNumber, rawFromChart, validIsoDate } from "./validate.ts";
+import { readingLimits } from "./limits.ts";
 import { formatEthiopian, gregorianToEthiopian } from "./calendar.ts";
 import { copy } from "./i18n.ts";
 import {
@@ -254,5 +255,22 @@ test("empty and out of range chart fields do not become zeros", () => {
   assert.equal(boundedNumber("40", 1, 110).ok, true);
   assert.equal(validIsoDate("2026-02-31"), false);
   assert.equal(validIsoDate("2026-02-03"), true);
+});
+
+test("weak slices show on the card and a red flag clears them", () => {
+  const young = readingLimits({ age: 29, daysSinceLast: 42, priority: "priority" });
+  assert.equal(young.age60, false);
+  assert.equal(young.longGap, false);
+  assert.equal(young.bleed, true);
+  const older = readingLimits({ age: 61, daysSinceLast: 18, priority: "soon" });
+  assert.equal(older.age60, true);
+  assert.equal(older.longGap, false);
+  const gap = readingLimits({ age: 44, daysSinceLast: 68, priority: "priority" });
+  assert.equal(gap.longGap, true);
+  assert.equal(gap.age60, false);
+  assert.equal(readingLimits({ age: 60, daysSinceLast: 45, priority: "routine" }).age60, true);
+  assert.equal(readingLimits({ age: 60, daysSinceLast: 45, priority: "routine" }).longGap, false);
+  const emergency = readingLimits({ age: 70, daysSinceLast: 90, priority: "emergency" });
+  assert.deepEqual(emergency, { age60: false, longGap: false, bleed: false });
 });
 

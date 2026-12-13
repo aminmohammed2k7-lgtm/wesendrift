@@ -57,12 +57,19 @@ async function audit(browser, width, height) {
   await page.getByText("Browser-local architecture, no dosing output").waitFor();
   await page.getByRole("tab", { name: "Evidence" }).click();
   await page.getByRole("heading", { name: "Evidence" }).waitFor({ timeout: 20000 });
+  await page.getByRole("heading", { name: "Deployment path" }).waitFor();
   await page.getByText("30 further label permutations").waitFor();
+  await page.getByText("What is validated").waitFor();
   await page.getByRole("tab", { name: "Chart" }).click();
-  for (const name of ["Valve + rifampicin + gomen", "AF + inhibitor + fever", "Valve, opposing drugs, 68-day gap", "Bleeding red flag"]) {
-    await page.getByRole("button", { name }).click();
-  }
+  await page.getByRole("button", { name: "Valve + rifampicin + gomen" }).click();
+  await page.getByText("0.60 cut").waitFor();
+  await page.getByRole("button", { name: "AF + inhibitor + fever" }).click();
+  await page.getByText("Age 60 or older").waitFor();
+  await page.getByRole("button", { name: "Valve, opposing drugs, 68-day gap" }).click();
+  await page.getByText("gap over 45 days").waitFor();
+  await page.getByRole("button", { name: "Bleeding red flag" }).click();
   await page.getByRole("alert").waitFor();
+  await page.getByText("gap over 45 days").waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Amharic" }).click();
   await page.getByRole("tab", { name: "ቻርት" }).waitFor();
   await page.getByRole("button", { name: "English" }).click();

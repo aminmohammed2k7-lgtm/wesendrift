@@ -15,6 +15,7 @@ import {
   type ValveSite,
 } from "./engine.ts";
 import { copy, type Copy, type Lang } from "./i18n.ts";
+import { AGE_SLICE, GAP_SLICE, readingLimits } from "./limits.ts";
 import { csvCell, exportJson, loadChart, parseImport, saveChart, wipeChart } from "./storage.ts";
 import { assessForm, rawFromChart, type FormRaw } from "./validate.ts";
 
@@ -213,6 +214,7 @@ export function WesenApp() {
   const [raw, setRaw] = useState<FormRaw>(() => rawFromChart(demoCases[0].input));
   const [activeCase, setActiveCase] = useState(demoCases[0].id);
   const [note, setNote] = useState("");
+  const [noteBad, setNoteBad] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [online, setOnline] = useState(true);
   const [whatMissed, setWhatMissed] = useState(demoCases[0].input.missedDoses7d);
@@ -294,7 +296,10 @@ export function WesenApp() {
   useEffect(() => {
     if (!hydrated) return;
     const id = window.setTimeout(() => {
-      saveChart(chart).then(() => setNote(t.saved)).catch(() => undefined);
+      saveChart(chart).then(() => {
+        setNote(t.saved);
+        setNoteBad(false);
+      }).catch(() => undefined);
     }, 400);
     return () => window.clearTimeout(id);
   }, [chart, hydrated, t.saved]);
@@ -484,11 +489,13 @@ export function WesenApp() {
         <div className="layout" id="chart" role="tabpanel" aria-labelledby="tab-chart" tabIndex={-1}>
           <section className="panel result">
             <RuleCard t={t} codes={codes} alert={!result && codes.includes("emergency")} />
-            {result ? <ResultView t={t} lang={lang} result={result} /> : null}
+            {result ? (
+              <ResultView t={t} lang={lang} result={result} age={scored?.age ?? chart.age} evidence={evidence} />
+            ) : null}
             {!scored ? <p className="field-err" role="status">{t.scoreHeld}</p> : null}
             {scored && !bundle && !loadFailed ? <LoadingPanel label={t.loading} /> : null}
             {loadFailed && !result ? (
-              <p className="field-err">
+              <p className="field-err" role="alert">
                 {t.loadErr}{" "}
                 <button type="button" onClick={() => setLoadTick((tick) => tick + 1)}>
                   {t.retry}
@@ -496,7 +503,11 @@ export function WesenApp() {
               </p>
             ) : null}
             {ttr ? <TtrBlock t={t} lang={lang} report={ttr} /> : null}
-            {note ? <p className="muted">{note}</p> : null}
+            {note ? (
+              <p className={noteBad ? "field-err" : "muted"} role={noteBad ? "alert" : "status"}>
+                {note}
+              </p>
+            ) : null}
           </section>
 
           <form
@@ -632,6 +643,7 @@ export function WesenApp() {
               </button>
             </div>
             <Sparkline points={scored?.inrs ?? []} low={band.low} high={band.high} />
+            {raw.inrs.length === 0 ? <p className="empty-inr" role="status">{t.emptyInr}</p> : null}
             <ul className="inr-list">
               {raw.inrs.map((point, index) => (
                 <li key={`${point.date}-${index}`}>
@@ -761,11 +773,11 @@ export function WesenApp() {
               <div className="compare">
                 <div>
                   <h3>{t.chart}</h3>
-                  <ResultView t={t} lang={lang} result={result} compact />
+                  <ResultView t={t} lang={lang} result={result} age={scored?.age ?? chart.age} evidence={evidence} compact />
                 </div>
                 <div>
                   <h3>{t.whatif}</h3>
-                  <ResultView t={t} lang={lang} result={hypothetical} compact />
+                  <ResultView t={t} lang={lang} result={hypothetical} age={scored?.age ?? chart.age} evidence={evidence} compact />
                 </div>
               </div>
             </section>
@@ -792,9 +804,11 @@ export function WesenApp() {
           lang={lang}
           chart={chart}
           result={result}
+          evidence={evidence}
           onErase={async () => {
             await wipeChart();
             setNote(t.wiped);
+            setNoteBad(false);
           }}
           onImport={(text) => {
             try {
@@ -802,8 +816,10 @@ export function WesenApp() {
               setChart(next);
               setRaw(rawFromChart(next));
               setActiveCase("custom");
+              setNoteBad(false);
             } catch {
               setNote(t.importErr);
+              setNoteBad(true);
             }
           }}
         />
@@ -857,15 +873,77 @@ function priorityCopy(t: Copy, result: InferenceResult): { title: string; body: 
   return { title: t.routine, body: t.routineBody };
 }
 
+function LimitNotes({
+  t,
+  age,
+  days,
+  priority,
+  evidence,
+}: {
+  t: Copy;
+  age: number;
+  days: number;
+  priority: string;
+  evidence: Evidence | null;
+}) {
+  const flags = readingLimits({ age, daysSinceLast: days, priority });
+  if (!flags.age60 && !flags.longGap && !flags.bleed) return null;
+  const ageSlice = evidence?.modelB.fairness.find((row) => row.slice === AGE_SLICE);
+  const gapSlice = evidence?.modelB.fairness.find((row) => row.slice === GAP_SLICE);
+  const high = evidence?.modelB.high;
+  return (
+    <ul className="limits" aria-live="polite">
+      {flags.age60 ? (
+        <li>
+          {ageSlice && ageSlice.auroc != null ? (
+            <>
+              {t.limitAgeLead} AUROC {num(ageSlice.auroc)}, ECE {num(ageSlice.ece)}. {t.limitAgeTail}
+            </>
+          ) : (
+            t.limitAgePlain
+          )}
+        </li>
+      ) : null}
+      {flags.longGap ? (
+        <li>
+          {gapSlice && gapSlice.auroc != null ? (
+            <>
+              {t.limitGapLead} AUROC {num(gapSlice.auroc)}. {t.limitGapTail}
+            </>
+          ) : (
+            t.limitGapPlain
+          )}
+        </li>
+      ) : null}
+      {flags.bleed ? (
+        <li>
+          {high?.sensitivityAt060 != null ? (
+            <>
+              {t.limitBleedLead} {pct(high.sensitivityAt060)} at 0.60
+              {high.sensitivityAt025 != null ? `, ${pct(high.sensitivityAt025)} at 0.25` : ""}. {t.limitBleedTail}
+            </>
+          ) : (
+            t.limitBleedPlain
+          )}
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
 function ResultView({
   t,
   lang,
   result,
+  age,
+  evidence,
   compact = false,
 }: {
   t: Copy;
   lang: Lang;
   result: InferenceResult;
+  age: number;
+  evidence: Evidence | null;
   compact?: boolean;
 }) {
   const text = priorityCopy(t, result);
@@ -878,6 +956,7 @@ function ResultView({
         <h2>{text.title}</h2>
         <p>{text.body}</p>
       </div>
+      <LimitNotes t={t} age={age} days={result.daysSinceLast} priority={result.priority} evidence={evidence} />
       <div className="meters">
         <Meter title={t.clot} p={result.pLow} p0={result.p0Low} p1={result.p1Low} tone="clot" interval={t.interval} join={t.rangeJoin} />
         <Meter title={t.bleed} p={result.pHigh} p0={result.p0High} p1={result.p1High} tone="bleed" interval={t.interval} join={t.rangeJoin} />
@@ -1004,6 +1083,19 @@ function EvidencePanel({
       <h2>{t.evidence}</h2>
       <p>{t.evidenceLead}</p>
       <p>{t.disclosureLead}</p>
+      <h3>{t.deployTitle}</h3>
+      <ul className="deploy">
+        <li>{t.deployWho}</li>
+        <li>{t.deployWhere}</li>
+        <li>{t.deployDo}</li>
+        <li>{t.deployDont}</li>
+      </ul>
+      <h3>{t.validatedTitle}</h3>
+      <ul className="deploy">
+        <li>{t.validatedPapers}</li>
+        <li>{t.validatedA}</li>
+        <li>{t.validatedNot}</li>
+      </ul>
       <p className="badges">
         <span>{t.simBadge}</span>
         <span>{t.realBadge}</span>
@@ -1177,6 +1269,7 @@ function Book({
   lang,
   chart,
   result,
+  evidence,
   onErase,
   onImport,
 }: {
@@ -1184,6 +1277,7 @@ function Book({
   lang: Lang;
   chart: ChartInput;
   result: InferenceResult | null;
+  evidence: Evidence | null;
   onErase: () => void;
   onImport: (text: string) => void;
 }) {
@@ -1205,6 +1299,9 @@ function Book({
       ) : (
         <RuleCard t={t} codes={ruleCodes(chart)} alert={false} />
       )}
+      {result ? (
+        <LimitNotes t={t} age={chart.age} days={result.daysSinceLast} priority={result.priority} evidence={evidence} />
+      ) : null}
       <p>
         {t.age} {chart.age}. {chart.female ? t.female : t.male}. {t.dose} {chart.weeklyDoseMg} mg.
       </p>
@@ -1218,6 +1315,7 @@ function Book({
             </li>
           ))}
       </ul>
+      {chart.inrs.length === 0 ? <p className="empty-inr" role="status">{t.emptyInr}</p> : null}
       <h3>{t.foods}</h3>
       <p>{t.foodBody}</p>
       <p className="muted">{lang === "am" ? copy.en.foodBody : copy.am.foodBody}</p>
@@ -1227,6 +1325,8 @@ function Book({
         </button>
         <button
           type="button"
+          disabled={chart.inrs.length === 0}
+          aria-describedby={chart.inrs.length === 0 ? "export-held" : undefined}
           onClick={() => {
             const blob = new Blob([exportJson(chart)], { type: "application/json" });
             const url = URL.createObjectURL(blob);
@@ -1255,6 +1355,7 @@ function Book({
           {t.erase}
         </button>
       </div>
+      {chart.inrs.length === 0 ? <p id="export-held" className="field-err">{t.exportHeld}</p> : null}
       <pre className="csv">{csv}</pre>
     </section>
   );

@@ -60,7 +60,7 @@ Path-dependent TreeSHAP, ported from the official path-dependent algorithm. On 2
 
 The single 0.533 draw sits above 0.50. The mean of the further permutations does not. Full values are in the evidence file.
 
-The MLP is better at the fused label. It is not the deployed triage model. Directional AUROCs (0.880 low, 0.896 high) are the scores the two heads were trained for.
+The MLP is better at the fused label (0.742 versus 0.711). It is not the deployed triage model. Directional AUROCs (0.880 low, 0.896 high) are the scores the two heads were trained for. Those heads also carry Venn-ABERS intervals and exact TreeSHAP. The net does not. No replacement AUROC was invented for that choice.
 
 The generator now updates `weekly_dose_mg` when `recent_dose_change` is set, and the INR exposure follows that cumulative dose rather than only the latest factor. The committed JSON was fit before that alignment, so the dose feature in that file is still the visit-0 prescription from the older generator. A refit was not run here, because the IWPC and eICU files are not in git and inventing a replacement Model A or a new simulator AUROC would be a new, unearned metric.
 

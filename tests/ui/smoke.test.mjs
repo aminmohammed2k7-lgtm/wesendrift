@@ -57,6 +57,7 @@ async function audit(browser, width, height) {
   await page.getByText("Browser-local architecture, no dosing output").waitFor();
   await page.getByRole("tab", { name: "Evidence" }).click();
   await page.getByRole("heading", { name: "Evidence" }).waitFor({ timeout: 20000 });
+  await page.getByText("No replacement AUROC was invented for that choice.").waitFor();
   await page.getByRole("heading", { name: "Deployment path" }).waitFor();
   await page.getByText("30 further label permutations").waitFor();
   await page.getByText("What is validated").waitFor();
@@ -65,6 +66,7 @@ async function audit(browser, width, height) {
   await page.getByRole("tab", { name: "Chart" }).click();
   await page.getByRole("button", { name: "Valve + rifampicin + gomen" }).click();
   await page.getByText("0.60 cut").waitFor();
+  await page.getByText("Not a fused clinic score and not a dose.").waitFor();
   await page.getByText("This chart's Rosendaal TTR").waitFor();
   await page.getByText("Published Ethiopian hospital mean TTR is 34.5%").waitFor();
   await page.getByRole("button", { name: "AF + inhibitor + fever" }).click();
@@ -81,6 +83,9 @@ async function audit(browser, width, height) {
   await page.getByRole("button", { name: "Amharic" }).click();
   await page.getByRole("tab", { name: "ቻርት" }).waitFor();
   await page.waitForFunction(() => document.documentElement.lang === "am");
+  await page.locator(".tag").evaluate((el) => {
+    if (el.scrollHeight > el.clientHeight + 1) throw new Error("Amharic tagline is clipped");
+  });
   await page.locator("#main").waitFor();
   await page.getByRole("tab", { name: "ማስረጃ" }).click();
   assert.equal(await page.locator("#chart").count(), 0);
@@ -90,6 +95,9 @@ async function audit(browser, width, height) {
   await page.getByRole("tab", { name: "ቻርት" }).click();
   await page.getByRole("button", { name: "English" }).click();
   await page.waitForFunction(() => document.documentElement.lang === "en");
+  await page.locator(".tag").evaluate((el) => {
+    if (el.scrollHeight > el.clientHeight + 1) throw new Error("tagline is clipped");
+  });
   if (width >= 1000) {
     await page.getByRole("tab", { name: "Chart" }).focus();
     await page.keyboard.press("ArrowRight");
@@ -118,6 +126,22 @@ async function audit(browser, width, height) {
     assert.ok(stick && cleared >= 7, `only ${cleared} symptom checkboxes cleared the bottom bar`);
     assert.equal(await page.locator(".action-stick a").getAttribute("tabindex"), "-1");
     await page.locator(".action-stick").waitFor();
+    await page.locator(".tag").evaluate((el) => {
+      if (el.scrollHeight > el.clientHeight + 1) throw new Error("tagline is clipped");
+    });
+    await page.getByRole("button", { name: "Valve, opposing drugs, 68-day gap" }).click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const stickLong = await page.locator(".action-stick").boundingBox();
+    const checksLong = await page.locator("#emergency .check").all();
+    let clearedLong = 0;
+    for (const check of checksLong) {
+      const box = await check.boundingBox();
+      if (box && stickLong && box.y + box.height <= stickLong.y + 1) clearedLong += 1;
+    }
+    assert.ok(stickLong && clearedLong >= 7, `long case left only ${clearedLong} symptom checkboxes above the bar`);
+    await page.locator(".case-detail").evaluate((el) => {
+      if (el.scrollHeight > el.clientHeight + 1) throw new Error("case note is clipped");
+    });
   }
   const inrBox = await page.getByRole("heading", { name: "INR log" }).boundingBox();
   const ageBox = await page.getByRole("spinbutton", { name: "Age (years)" }).boundingBox();

@@ -422,7 +422,6 @@ export function WesenApp() {
                 </span>
               )}
             </h1>
-            <p className="tag">{t.tagline}</p>
           </div>
         </div>
         <div className="top-actions">
@@ -437,6 +436,7 @@ export function WesenApp() {
             </button>
           </div>
         </div>
+        <p className="tag">{t.tagline}</p>
       </header>
 
       <div className="flow">
@@ -458,10 +458,10 @@ export function WesenApp() {
             </button>
           ))}
         </div>
-        <p className="case-detail">
-          {activeCase === "saved" ? t.caseSaved : activeCase === "custom" ? t.caseCustom : lang === "am" ? demoCases.find((item) => item.id === activeCase)?.detailAm : demoCases.find((item) => item.id === activeCase)?.detailEn}
-        </p>
       </section>
+      <p className="case-detail">
+        {activeCase === "saved" ? t.caseSaved : activeCase === "custom" ? t.caseCustom : lang === "am" ? demoCases.find((item) => item.id === activeCase)?.detailAm : demoCases.find((item) => item.id === activeCase)?.detailEn}
+      </p>
       <p className="kpi-note">{t.kpiNote}</p>
       <section className="kpis" aria-label={t.kpiLabel}>
         <div className="kpi-row">
@@ -1060,6 +1060,7 @@ function ResultView({
         <Meter title={t.clot} p={result.pLow} p0={result.p0Low} p1={result.p1Low} tone="clot" interval={t.interval} join={t.rangeJoin} />
         <Meter title={t.bleed} p={result.pHigh} p0={result.p0High} p1={result.p1High} tone="bleed" interval={t.interval} join={t.rangeJoin} />
       </div>
+      <p className="muted">{t.headsNote}</p>
       {!compact ? <p className="muted">{t.modelBOnly}</p> : null}
       <p className="set">
         <span>{t.conformal}</span>

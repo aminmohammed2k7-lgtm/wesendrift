@@ -484,7 +484,7 @@ export function WesenApp() {
         </p>
       </section>
 
-      <div className="status-line" role="status" aria-live="polite">
+      <div className={`status-line ${bundle && !loadFailed ? "ready" : ""}`} role="status" aria-live="polite">
         {loadFailed ? (
           <>
             <span>{t.loadErr}</span>
@@ -527,6 +527,11 @@ export function WesenApp() {
           </button>
         ))}
       </nav>
+      {note ? (
+        <p className={noteBad ? "note-banner field-err" : "note-banner"} role={noteBad ? "alert" : "status"}>
+          {note}
+        </p>
+      ) : null}
 
       <main id="main" tabIndex={-1}>
       {tab === "chart" ? (
@@ -537,7 +542,7 @@ export function WesenApp() {
               <ResultView t={t} lang={lang} result={result} age={scored?.age ?? chart.age} evidence={evidence} />
             ) : null}
             {!scored ? <p className="field-err" role="status">{t.scoreHeld}</p> : null}
-            {scored && !bundle && !loadFailed ? <LoadingPanel label={t.loading} busy /> : null}
+            {scored && !bundle && !loadFailed ? <LoadingPanel busy /> : null}
             {loadFailed && !result ? (
               <p className="field-err" role="alert">
                 {t.loadErr}{" "}
@@ -547,11 +552,6 @@ export function WesenApp() {
               </p>
             ) : null}
             {ttr ? <TtrBlock t={t} lang={lang} report={ttr} /> : null}
-            {note ? (
-              <p className={noteBad ? "field-err" : "muted"} role={noteBad ? "alert" : "status"}>
-                {note}
-              </p>
-            ) : null}
           </section>
 
           <form
@@ -1106,21 +1106,21 @@ function Waterfall({ rows, label }: { rows: { name: string; value: number }[]; l
 }
 
 function LoadingPanel({
-  label,
+  label = "",
   failed = false,
   busy = false,
   retryLabel,
   onRetry,
 }: {
-  label: string;
+  label?: string;
   failed?: boolean;
   busy?: boolean;
   retryLabel?: string;
   onRetry?: () => void;
 }) {
   return (
-    <section className="panel skeleton" role={failed ? "alert" : "status"} aria-busy={busy ? true : undefined}>
-      <p>{label}</p>
+    <section className="panel skeleton" role={failed ? "alert" : label ? "status" : undefined} aria-busy={busy ? true : undefined}>
+      {label ? <p>{label}</p> : null}
       {failed && onRetry ? (
         <button type="button" onClick={onRetry}>
           {retryLabel}
@@ -1238,20 +1238,6 @@ function EvidencePanel({
         <li>{t.validatedA}</li>
         <li>{t.validatedNot}</li>
       </ul>
-      <h3>{t.planTitle}</h3>
-      {lang === "am" ? <p>{t.planStatus}</p> : null}
-      <div lang="en">
-        <p>{copy.en.planStatus}</p>
-        <ol className="deploy">
-          <li>{copy.en.plan1}</li>
-          <li>{copy.en.plan2}</li>
-          <li>{copy.en.plan3}</li>
-          <li>{copy.en.plan4}</li>
-          <li>{copy.en.plan5}</li>
-          <li>{copy.en.plan6}</li>
-          <li>{copy.en.plan7}</li>
-        </ol>
-      </div>
       <p className="badges">
         <span>{t.simBadge}</span>
         <span>{t.realBadge}</span>
@@ -1372,6 +1358,23 @@ function EvidencePanel({
           {t.fileEnglish} {evidence.eicuDemo.imputation}
         </p>
       ) : null}
+      <h3>{t.planTitle}</h3>
+      {lang === "am" ? <p>{t.planStatus}</p> : null}
+      <div lang="en">
+        <p>{copy.en.planStatus}</p>
+        <details className="scope">
+          <summary>{copy.en.planFold}</summary>
+          <ol className="deploy">
+            <li>{copy.en.plan1}</li>
+            <li>{copy.en.plan2}</li>
+            <li>{copy.en.plan3}</li>
+            <li>{copy.en.plan4}</li>
+            <li>{copy.en.plan5}</li>
+            <li>{copy.en.plan6}</li>
+            <li>{copy.en.plan7}</li>
+          </ol>
+        </details>
+      </div>
       <h3>{t.gatesTitle}</h3>
       <p className="muted">{t.gateFile}</p>
       <p className="muted">{t.gateNullBand}</p>
@@ -1413,6 +1416,12 @@ function Reliability({ bins, t }: { bins: { lo: number; hi: number; n: number; c
       </svg>
     </figure>
   );
+}
+
+function rosterState(bundle: Bundle | null, chart: ChartInput, t: Copy): string {
+  const priority = pinPriority(bundle, chart);
+  if (priority) return bandName(priority, t);
+  return chart.inrs.length > 0 ? t.pinWait : t.pinUnscored;
 }
 
 function bandName(priority: string | null, t: Copy): string {
@@ -1510,14 +1519,12 @@ function Book({
           return (
             <li key={item.id}>
               <strong>{item.label}</strong>
-              <span>{bandName(pinPriority(bundle, item.chart), t)}</span>
-              <span>
-                {last ? `INR ${last.inr} (${last.date})` : t.emptyInr}
-              </span>
-              <button type="button" onClick={() => onOpen(item)}>
+              <span>{rosterState(bundle, item.chart, t)}</span>
+              <span>{last ? `INR ${last.inr} (${last.date})` : t.emptyInr}</span>
+              <button type="button" aria-label={`${t.pinOpen}: ${item.label}`} onClick={() => onOpen(item)}>
                 {t.pinOpen}
               </button>
-              <button type="button" onClick={() => void onRemove(item.id)}>
+              <button type="button" aria-label={`${t.pinRemove}: ${item.label}`} onClick={() => void onRemove(item.id)}>
                 {t.pinRemove}
               </button>
             </li>

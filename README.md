@@ -4,6 +4,15 @@
 
 Offline bilingual INR drift triage for Ethiopian rheumatic heart and valve clinics. It ranks the next lab recheck. It does not choose a warfarin dose.
 
+## How to read the numbers
+
+- Teka 34.5% mean TTR and Fenta 62.9-day gap are cited hospital context. They did not train the drift model.
+- Model B is a mechanistic simulator. Its AUROC values are not Ethiopian chart performance.
+- The eICU out-of-range AUROC is 0.434. That US intensive-care transfer failed.
+- A 0.60 cut on the high-INR head caught 40.8% of simulator high-INR labels. It is not a rule-out.
+- Model A ECE is 0.131 on Black or African American patients in IWPC (n=129) versus 0.041 on White patients.
+- Amharic has no named clinician review. [VALIDATION.md](VALIDATION.md) is a plan, not a result. The shipped trees were not refit after the dose alignment, and no new AUROC is claimed for that fix.
+
 ## Problem statement
 
 Valve and rheumatic-heart clinics in Ethiopia often wait a long time between INR labs. Teka et al., 2026, reported a mean TTR of 34.5% across 6 Ethiopian hospital studies (n=2,022). A separate figure in that paper, the pooled share of patients with TTR at or above 65%, was 34.3%. Fenta et al., 2017, reviewing 2011 to 2012 charts at Tikur Anbessa Specialized Hospital, reported a mean INR interval of 62.9 days and 29.0% of time in range. That 29.0% figure is not a Rosendaal TTR. WesenDrift is a bilingual card that asks which lab to repeat next. It is not a dosing tool and not a medical device.
@@ -145,6 +154,10 @@ npm test
 PYTHONPATH=. pytest tests/python -q
 npm run build
 ```
+
+## Host shell
+
+[vercel.json](vercel.json) sets `script-src` to `'self'` only. The live page does not request grok.com. Files under `scripts/grok-pwa-*` and [server/middleware/grok-pwa.ts](server/middleware/grok-pwa.ts) are the static host shell. They add a host script only if `VITE_GROK_EXTENSIONS` is true. This app does not set that flag.
 
 ## Governance
 

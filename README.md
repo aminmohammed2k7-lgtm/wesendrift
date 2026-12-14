@@ -2,7 +2,25 @@
 
 **https://wesendrift.vercel.app/**
 
-Offline bilingual INR drift triage for Ethiopian rheumatic heart and valve clinics. It ranks the next lab recheck. It does not choose a warfarin dose.
+## What it is
+
+Offline bilingual INR drift triage for Ethiopian rheumatic heart and valve clinics. It ranks the next lab recheck. It does not choose a warfarin dose. It is not a medical device.
+
+## Technologies used
+
+- App: TypeScript, React, TanStack Start, and Vite, hosted on Vercel.
+- Model B: scikit-learn gradient-boosted trees trained only on the mechanistic simulator, with Inductive Venn-ABERS intervals, a 3-class split conformal set, and exact path-dependent TreeSHAP in TypeScript.
+- Model A: an IWPC clinical-only sensitivity badge. It does not choose a dose.
+- The chart stays in IndexedDB. A same-origin service worker can cache the model file. There is no dosing API and no large language model.
+
+## How this meets the challenge
+
+The challenge asks for a working project on a real problem, with the method, the impact, and the limits written so a judge can check them.
+
+- Need: Ethiopian valve and rheumatic-heart clinics often wait a long time between INR labs. Teka et al., 2026, and Fenta et al., 2017, are cited context. They did not train the drift model.
+- Build: a browser app that ranks the next lab recheck. A red-flag symptom skips the model and asks for hospital care today. The page does not start, change, or stop warfarin.
+- Who it is for: a clinician or anticoagulation nurse on the clinic device, in English or Amharic. Amharic has no named clinician review.
+- Limits that stay visible: Model B is synthetic. The eICU out-of-range AUROC is 0.434. That transfer failed. [VALIDATION.md](VALIDATION.md) is a plan, not a result.
 
 ## How to read the numbers
 
@@ -142,7 +160,7 @@ node --experimental-strip-types --test src/wesendrift/parity.test.ts src/ml/pari
 
 `warfit-learn` is GPL and is not a dependency. See [ml/requirements-optional.txt](ml/requirements-optional.txt).
 
-## Run and test
+## How to run
 
 `npm run build` does not need a database.
 

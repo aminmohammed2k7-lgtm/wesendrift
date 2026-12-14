@@ -36,6 +36,8 @@ The table in Held-out metrics is the simulator test split in [public/models/evid
 
 A clinician or anticoagulation nurse uses this page on the clinic device to order the next INR redraw. The chart stays in IndexedDB. One online visit can cache the model file. There is no dosing server and no account.
 
+On a phone, emergency symptoms are the first block on the chart, above the score. A bar at the bottom repeats that priority and says not to change the weekly dose. The bar is a reminder of the card already on screen. It is not a second model and it does not edit the prescription.
+
 Do use the priority band. A red-flag symptom skips the model and asks for hospital care today. Do not start, change, or stop warfarin from this screen. Do not treat the simulator as an Ethiopian hospital cohort. Do not treat the eICU result as proof the model travels. Do not use a 0.60 bleed probability as a rule-out: on the committed simulator test split that cut caught 40.8% of high-INR labels, while 0.25 caught 74.8%.
 
 When the chart is age 60 or older, or the gap is over 45 days, the result card quotes that slice from [public/models/evidence-v1.json](public/models/evidence-v1.json). Those slices are weaker (AUROC 0.656 and 0.665). The rule check should lead. A Platt map lowers those test ECEs and is reported only. It is not applied in the browser, so TreeSHAP still matches the score.

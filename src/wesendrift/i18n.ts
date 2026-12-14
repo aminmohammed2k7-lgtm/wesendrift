@@ -326,6 +326,8 @@ export const copy = {
     pinWait: "Waiting for the local model",
     planFold: "Seven checks. None have been run.",
     pinLead: "Pin charts you may call back. The list is ordered by the same priority band, red flag first. It is not a dose list.",
+    stickDose: "Do not change the weekly dose.",
+    pinBlocked: "Pin waits until the chart fields are valid.",
     kpiLabel: "Clinic context and architecture",
   },
   am: {
@@ -654,6 +656,8 @@ export const copy = {
     pinWait: "የአካባቢ ሞዴሉን በመጠበቅ ላይ",
     planFold: "ሰባት ፍተሻዎች። አንዳቸውም አልተደረጉም።",
     pinLead: "ሊጠሩዋቸው የሚችሉ ቻርቶችን ይሰኩ። ዝርዝሩ በዚያው የቅድሚያ ምድብ ይደረደራል፣ ቀይ ምልክት መጀመሪያ። የመጠን ዝርዝር አይደለም።",
+    stickDose: "የሳምንቱን መጠን አይቀይሩ።",
+    pinBlocked: "መሰካት የቻርቱ ሳጥኖች እስኪስተካከሉ ይጠብቃል።",
     kpiLabel: "የክሊኒክ አውድ እና አወቃቀር",
   },
 } as const;

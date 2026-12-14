@@ -98,6 +98,12 @@ async function audit(browser, width, height) {
     await page.getByRole("tab", { name: "Chart", selected: true }).waitFor();
   }
   await page.getByRole("heading", { level: 1 }).waitFor();
+  if (width < 500) {
+    const emergency = await page.locator("#emergency").boundingBox();
+    const score = await page.locator(".layout .result").boundingBox();
+    assert.ok(emergency && score && emergency.y < score.y, "emergency symptoms should sit above the score on a phone");
+    await page.locator(".action-stick").waitFor();
+  }
   await page.getByRole("tab", { name: "Yellow book" }).click();
   const code = `AM-${width}`;
   await page.getByLabel("Clinic code, stored only on this device").fill(code);

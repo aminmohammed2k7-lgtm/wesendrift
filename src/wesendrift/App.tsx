@@ -402,7 +402,7 @@ export function WesenApp() {
   const codes = ruleCodes(chart);
 
   return (
-    <div className={`wd ${lang === "am" ? "wd-am" : ""}`}>
+    <div className={`wd ${lang === "am" ? "wd-am" : ""} ${tab === "chart" && (result || !scored) ? "has-stick" : ""}`}>
       <a className="skip" href="#main">
         {t.skip}
       </a>
@@ -442,6 +442,25 @@ export function WesenApp() {
       <p className="safety" role="note">
         {t.safetyBanner}
       </p>
+      <section className="cases" aria-label={t.cases}>
+        <h2>{t.cases}</h2>
+        <div className="case-row">
+          {demoCases.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={activeCase === item.id ? "case on" : "case"}
+              aria-pressed={activeCase === item.id}
+              onClick={() => applyCase(item)}
+            >
+              <strong>{lang === "am" ? item.am : item.en}</strong>
+            </button>
+          ))}
+        </div>
+        <p className="case-detail">
+          {activeCase === "saved" ? t.caseSaved : activeCase === "custom" ? t.caseCustom : lang === "am" ? demoCases.find((item) => item.id === activeCase)?.detailAm : demoCases.find((item) => item.id === activeCase)?.detailEn}
+        </p>
+      </section>
       <section className="kpis" aria-label={t.kpiLabel}>
         <p className="kpi-note">{t.kpiNote}</p>
         <div className="kpi-row">
@@ -463,26 +482,6 @@ export function WesenApp() {
         <summary>{t.scopeSummary}</summary>
         <p>{t.scopeBody}</p>
       </details>
-
-      <section className="cases" aria-label={t.cases}>
-        <h2>{t.cases}</h2>
-        <div className="case-row">
-          {demoCases.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={activeCase === item.id ? "case on" : "case"}
-              aria-pressed={activeCase === item.id}
-              onClick={() => applyCase(item)}
-            >
-              <strong>{lang === "am" ? item.am : item.en}</strong>
-            </button>
-          ))}
-        </div>
-        <p className="case-detail">
-          {activeCase === "saved" ? t.caseSaved : activeCase === "custom" ? t.caseCustom : lang === "am" ? demoCases.find((item) => item.id === activeCase)?.detailAm : demoCases.find((item) => item.id === activeCase)?.detailEn}
-        </p>
-      </section>
 
       <div className={`status-line ${bundle && !loadFailed ? "ready" : ""}`} role="status" aria-live="polite">
         {loadFailed ? (
@@ -536,6 +535,21 @@ export function WesenApp() {
       <main id="main" tabIndex={-1}>
       {tab === "chart" ? (
         <div className="layout" id="chart" role="tabpanel" aria-labelledby="tab-chart" tabIndex={-1}>
+          <fieldset className="panel reds" id="emergency" tabIndex={-1}>
+            <legend>{t.redTitle}</legend>
+            <p>{t.redHint}</p>
+            {RED_FLAGS.map((flag) => (
+              <Check
+                key={flag.id}
+                label={lang === "am" ? flag.am : flag.en}
+                checked={chart.redFlags.includes(flag.id)}
+                onChange={(on) => {
+                  const redFlags = on ? [...chart.redFlags, flag.id] : chart.redFlags.filter((id) => id !== flag.id);
+                  patch({ redFlags });
+                }}
+              />
+            ))}
+          </fieldset>
           <section className="panel result">
             <RuleCard t={t} codes={codes} alert={!result && codes.includes("emergency")} />
             {result ? (
@@ -650,18 +664,20 @@ export function WesenApp() {
               </label>
             </fieldset>
             <label>
-              {t.dose}
+              <span id="dose-name">{t.dose}</span>
               <input
+                id="weekly-dose"
                 type="number"
                 min={0}
                 max={150}
                 step={0.5}
                 value={raw.weeklyDoseMg}
+                aria-labelledby="dose-name"
                 aria-invalid={assessed.errors.weeklyDoseMg ? true : undefined}
-                aria-describedby={assessed.errors.weeklyDoseMg ? "err-dose" : undefined}
+                aria-describedby={assessed.errors.weeklyDoseMg ? "dose-hint err-dose" : "dose-hint"}
                 onChange={(e) => editRaw((current) => ({ ...current, weeklyDoseMg: e.target.value }))}
               />
-              <small>{t.doseHint}</small>
+              <small id="dose-hint">{t.doseHint}</small>
               {assessed.errors.weeklyDoseMg ? <small id="err-dose" className="field-err">{assessed.errors.weeklyDoseMg}</small> : null}
             </label>
             <label>
@@ -771,22 +787,16 @@ export function WesenApp() {
               </select>
             </label>
 
-            <fieldset className="reds">
-              <legend>{t.redTitle}</legend>
-              <p>{t.redHint}</p>
-              {RED_FLAGS.map((flag) => (
-                <Check
-                  key={flag.id}
-                  label={lang === "am" ? flag.am : flag.en}
-                  checked={chart.redFlags.includes(flag.id)}
-                  onChange={(on) => {
-                    const redFlags = on ? [...chart.redFlags, flag.id] : chart.redFlags.filter((id) => id !== flag.id);
-                    patch({ redFlags });
-                  }}
-                />
-              ))}
-            </fieldset>
           </form>
+          {result || !scored ? (
+            <div className={`action-stick banner-${result ? result.priority : "bad"}`} aria-hidden="true">
+              <p>
+                <strong>{result ? priorityCopy(t, result).title : t.scoreHeld}</strong>
+                {result ? <span> {t.stickDose}</span> : null}
+              </p>
+              <a href="#emergency">{t.redTitle}</a>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -1502,35 +1512,43 @@ function Book({
             }}
           />
         </label>
-        <button type="submit" disabled={!canPin}>
+        <button type="submit" disabled={!canPin} aria-describedby={!canPin ? "pin-blocked" : undefined}>
           {t.pin}
         </button>
+        {!canPin ? (
+          <p id="pin-blocked" className="muted">
+            {t.pinBlocked}
+          </p>
+        ) : null}
         {pinErr ? (
           <p id="pin-err" className="field-err" role="alert">
             {t.pinNeed}
           </p>
         ) : null}
       </form>
-      {pins.length === 0 ? <p className="muted">{t.pinEmpty}</p> : null}
-      <ul className="roster" aria-label={t.pinList}>
-        {pins.map((item) => {
-          const ordered = [...item.chart.inrs].sort((a, b) => a.date.localeCompare(b.date));
-          const last = ordered[ordered.length - 1];
-          return (
-            <li key={item.id}>
-              <strong>{item.label}</strong>
-              <span>{rosterState(bundle, item.chart, t)}</span>
-              <span>{last ? `INR ${last.inr} (${last.date})` : t.emptyInr}</span>
-              <button type="button" aria-label={`${t.pinOpen}: ${item.label}`} onClick={() => onOpen(item)}>
-                {t.pinOpen}
-              </button>
-              <button type="button" aria-label={`${t.pinRemove}: ${item.label}`} onClick={() => void onRemove(item.id)}>
-                {t.pinRemove}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      {pins.length === 0 ? (
+        <p className="muted">{t.pinEmpty}</p>
+      ) : (
+        <ul className="roster" aria-label={t.pinList}>
+          {pins.map((item) => {
+            const ordered = [...item.chart.inrs].sort((a, b) => a.date.localeCompare(b.date));
+            const last = ordered[ordered.length - 1];
+            return (
+              <li key={item.id}>
+                <strong>{item.label}</strong>
+                <span>{rosterState(bundle, item.chart, t)}</span>
+                <span>{last ? `INR ${last.inr} (${last.date})` : t.emptyInr}</span>
+                <button type="button" aria-label={`${t.pinOpen}: ${item.label}`} onClick={() => onOpen(item)}>
+                  {t.pinOpen}
+                </button>
+                <button type="button" aria-label={`${t.pinRemove}: ${item.label}`} onClick={() => void onRemove(item.id)}>
+                  {t.pinRemove}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <p className="safety">{t.safety}</p>
       {text ? (
         <div className={`banner banner-${result?.priority}`}>

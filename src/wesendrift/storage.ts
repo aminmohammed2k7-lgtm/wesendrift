@@ -1,8 +1,11 @@
 import type { ChartInput } from "./engine.ts";
+import type { PinnedChart } from "./roster.ts";
 
 const DB = "wesendrift";
 const STORE = "kv";
 const KEY = "chart";
+const ROSTER = "roster";
+const ROSTER_CAP = 24;
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -48,6 +51,69 @@ export async function wipeChart(): Promise<void> {
     tx.onerror = () => reject(tx.error);
   });
   db.close();
+}
+
+async function readRoster(db: IDBDatabase): Promise<PinnedChart[]> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readonly");
+    const req = tx.objectStore(STORE).get(ROSTER);
+    req.onsuccess = () => {
+      const value = req.result;
+      resolve(Array.isArray(value) ? (value as PinnedChart[]) : []);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function writeRoster(db: IDBDatabase, pins: PinnedChart[]): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(pins, ROSTER);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function loadRoster(): Promise<PinnedChart[]> {
+  const db = await openDb();
+  try {
+    return await readRoster(db);
+  } finally {
+    db.close();
+  }
+}
+
+export async function pinChart(label: string, chart: ChartInput): Promise<PinnedChart[]> {
+  const clean = label.trim().slice(0, 40);
+  if (!clean) throw new Error("empty label");
+  const db = await openDb();
+  try {
+    const current = await readRoster(db);
+    const next: PinnedChart[] = [
+      {
+        id: crypto.randomUUID(),
+        label: clean,
+        savedAt: new Date().toISOString(),
+        chart: structuredClone(chart),
+      },
+      ...current,
+    ].slice(0, ROSTER_CAP);
+    await writeRoster(db, next);
+    return next;
+  } finally {
+    db.close();
+  }
+}
+
+export async function removePin(id: string): Promise<PinnedChart[]> {
+  const db = await openDb();
+  try {
+    const next = (await readRoster(db)).filter((item) => item.id !== id);
+    await writeRoster(db, next);
+    return next;
+  } finally {
+    db.close();
+  }
 }
 
 export function exportJson(chart: ChartInput): string {

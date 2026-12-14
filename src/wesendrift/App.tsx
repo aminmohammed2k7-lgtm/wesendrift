@@ -16,7 +16,8 @@ import {
 } from "./engine.ts";
 import { copy, type Copy, type Lang } from "./i18n.ts";
 import { AGE_SLICE, GAP_SLICE, readingLimits } from "./limits.ts";
-import { csvCell, exportJson, loadChart, parseImport, saveChart, wipeChart } from "./storage.ts";
+import { pinPriority, sortPins, type PinnedChart } from "./roster.ts";
+import { csvCell, exportJson, loadChart, loadRoster, parseImport, pinChart, removePin, saveChart, wipeChart } from "./storage.ts";
 import { assessForm, clampInt, rawFromChart, type FormRaw } from "./validate.ts";
 
 type Metric = {
@@ -218,6 +219,7 @@ export function WesenApp() {
   const [note, setNote] = useState("");
   const [noteBad, setNoteBad] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [pins, setPins] = useState<PinnedChart[]>([]);
   const [online, setOnline] = useState(true);
   const [whatMissed, setWhatMissed] = useState(demoCases[0].input.missedDoses7d);
   const [whatVitk, setWhatVitk] = useState<-1 | 0 | 1>(demoCases[0].input.vitkShift);
@@ -298,6 +300,11 @@ export function WesenApp() {
       .finally(() => {
         if (!cancelled) setHydrated(true);
       });
+    loadRoster()
+      .then((saved) => {
+        if (!cancelled) setPins(saved);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -358,6 +365,7 @@ export function WesenApp() {
 
   function editRaw(update: (current: FormRaw) => FormRaw) {
     touch();
+    setActiveCase("custom");
     setRaw(update);
   }
 
@@ -434,9 +442,7 @@ export function WesenApp() {
       <p className="safety" role="note">
         {t.safetyBanner}
       </p>
-      <details className="scope">
-        <summary>{t.scopeSummary}</summary>
-        <p>{t.scopeBody}</p>
+      <section className="kpis" aria-label={t.kpiLabel}>
         <p className="kpi-note">{t.kpiNote}</p>
         <div className="kpi-row">
           <article>
@@ -452,6 +458,10 @@ export function WesenApp() {
             <span>{t.kpiLocal}</span>
           </article>
         </div>
+      </section>
+      <details className="scope">
+        <summary>{t.scopeSummary}</summary>
+        <p>{t.scopeBody}</p>
       </details>
 
       <section className="cases" aria-label={t.cases}>
@@ -470,9 +480,7 @@ export function WesenApp() {
           ))}
         </div>
         <p className="case-detail">
-          {lang === "am"
-            ? demoCases.find((item) => item.id === activeCase)?.detailAm
-            : demoCases.find((item) => item.id === activeCase)?.detailEn}
+          {activeCase === "saved" ? t.caseSaved : activeCase === "custom" ? t.caseCustom : lang === "am" ? demoCases.find((item) => item.id === activeCase)?.detailAm : demoCases.find((item) => item.id === activeCase)?.detailEn}
         </p>
       </section>
 
@@ -853,6 +861,32 @@ export function WesenApp() {
             setNote(t.wiped);
             setNoteBad(false);
           }}
+          pins={sortPins(pins, bundle)}
+          bundle={bundle}
+          canPin={Boolean(scored)}
+          onPin={async (label) => {
+            if (!scored) return;
+            setPins(await pinChart(label, scored));
+          }}
+          onOpen={(item) => {
+            touch();
+            setChart(item.chart);
+            setRaw(rawFromChart(item.chart));
+            setActiveCase("saved");
+            setWhatMissed(item.chart.missedDoses7d);
+            setWhatVitk(item.chart.vitkShift);
+            setWhatHerbal(item.chart.herbal);
+            const ordered = [...item.chart.inrs].sort((a, b) => a.date.localeCompare(b.date));
+            const last = ordered[ordered.length - 1];
+            if (last) {
+              const ms = Date.parse(item.chart.asOf) - Date.parse(last.date);
+              if (Number.isFinite(ms)) setGapDays(ms / 86400000);
+            }
+            setTab("chart");
+          }}
+          onRemove={async (id) => {
+            setPins(await removePin(id));
+          }}
           onImport={(text) => {
             try {
               const next = parseImport(text);
@@ -998,7 +1032,11 @@ function ResultView({
       <div className={`banner banner-${result.priority}`} role={result.priority === "emergency" ? "alert" : "status"}>
         <p className="eyebrow">{t.priority}</p>
         <h2>{text.title}</h2>
-        <p>{text.body}</p>
+        <ol className="action">
+          <li>{text.body}</li>
+          <li>{t.actionNoDose}</li>
+          <li>{result.priority === "emergency" ? t.actionIgnoreMeters : t.actionSlice}</li>
+        </ol>
       </div>
       <LimitNotes t={t} age={age} days={result.daysSinceLast} priority={result.priority} evidence={evidence} />
       {result.priority === "emergency" ? <p className="uncertain">{t.metersNotDecision}</p> : null}
@@ -1200,6 +1238,20 @@ function EvidencePanel({
         <li>{t.validatedA}</li>
         <li>{t.validatedNot}</li>
       </ul>
+      <h3>{t.planTitle}</h3>
+      {lang === "am" ? <p>{t.planStatus}</p> : null}
+      <div lang="en">
+        <p>{copy.en.planStatus}</p>
+        <ol className="deploy">
+          <li>{copy.en.plan1}</li>
+          <li>{copy.en.plan2}</li>
+          <li>{copy.en.plan3}</li>
+          <li>{copy.en.plan4}</li>
+          <li>{copy.en.plan5}</li>
+          <li>{copy.en.plan6}</li>
+          <li>{copy.en.plan7}</li>
+        </ol>
+      </div>
       <p className="badges">
         <span>{t.simBadge}</span>
         <span>{t.realBadge}</span>
@@ -1322,6 +1374,7 @@ function EvidencePanel({
       ) : null}
       <h3>{t.gatesTitle}</h3>
       <p className="muted">{t.gateFile}</p>
+      <p className="muted">{t.gateNullBand}</p>
       <ul>
         {evidence.gates.map((gate) => (
           <li key={gate.name}>
@@ -1362,25 +1415,48 @@ function Reliability({ bins, t }: { bins: { lo: number; hi: number; n: number; c
   );
 }
 
+function bandName(priority: string | null, t: Copy): string {
+  if (priority === "emergency") return t.emergency;
+  if (priority === "priority") return t.priorityBand;
+  if (priority === "soon") return t.soon;
+  if (priority === "overdue") return t.overdue;
+  if (priority === "routine") return t.routine;
+  return t.pinUnscored;
+}
+
 function Book({
   t,
   lang,
   chart,
   result,
   evidence,
+  pins,
+  bundle,
+  canPin,
   onErase,
   onImport,
+  onPin,
+  onOpen,
+  onRemove,
 }: {
   t: Copy;
   lang: Lang;
   chart: ChartInput;
   result: InferenceResult | null;
   evidence: Evidence | null;
+  pins: PinnedChart[];
+  bundle: Bundle | null;
+  canPin: boolean;
   onErase: () => void;
   onImport: (text: string) => void;
+  onPin: (label: string) => Promise<void>;
+  onOpen: (item: PinnedChart) => void;
+  onRemove: (id: string) => Promise<void>;
 }) {
   const text = result ? priorityCopy(t, result) : null;
   const [armErase, setArmErase] = useState(false);
+  const [pinLabel, setPinLabel] = useState("");
+  const [pinErr, setPinErr] = useState(false);
   const site = valveSiteOf(chart);
   const band = targetsFor(site);
   const report = ttrReport(chart.inrs, band.low, band.high, chart.asOf);
@@ -1389,6 +1465,65 @@ function Book({
     <section className="panel book" id="print-card">
       <h2>{t.book}</h2>
       <p>{t.guideLead}</p>
+      <h3>{t.pinList}</h3>
+      <p>{t.pinLead}</p>
+      <form
+        className="pin-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const label = pinLabel.trim();
+          if (!label || !canPin) {
+            setPinErr(true);
+            return;
+          }
+          setPinErr(false);
+          void onPin(label).then(() => setPinLabel(""));
+        }}
+      >
+        <label>
+          {t.pinLabel}
+          <input
+            value={pinLabel}
+            maxLength={40}
+            aria-invalid={pinErr ? true : undefined}
+            aria-describedby={pinErr ? "pin-err" : undefined}
+            onChange={(event) => {
+              setPinLabel(event.target.value);
+              setPinErr(false);
+            }}
+          />
+        </label>
+        <button type="submit" disabled={!canPin}>
+          {t.pin}
+        </button>
+        {pinErr ? (
+          <p id="pin-err" className="field-err" role="alert">
+            {t.pinNeed}
+          </p>
+        ) : null}
+      </form>
+      {pins.length === 0 ? <p className="muted">{t.pinEmpty}</p> : null}
+      <ul className="roster" aria-label={t.pinList}>
+        {pins.map((item) => {
+          const ordered = [...item.chart.inrs].sort((a, b) => a.date.localeCompare(b.date));
+          const last = ordered[ordered.length - 1];
+          return (
+            <li key={item.id}>
+              <strong>{item.label}</strong>
+              <span>{bandName(pinPriority(bundle, item.chart), t)}</span>
+              <span>
+                {last ? `INR ${last.inr} (${last.date})` : t.emptyInr}
+              </span>
+              <button type="button" onClick={() => onOpen(item)}>
+                {t.pinOpen}
+              </button>
+              <button type="button" onClick={() => void onRemove(item.id)}>
+                {t.pinRemove}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
       <p className="safety">{t.safety}</p>
       {text ? (
         <div className={`banner banner-${result?.priority}`}>

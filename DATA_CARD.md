@@ -15,7 +15,7 @@ WesenDrift uses three sources. Only one of them trains the drift model, and that
 - Latent audit columns (not model inputs): VKORC1 D36Y and reduced CYP2C9
 - License of the generator: MIT
 - Honesty: this is not an Ethiopian hospital cohort. The evidence file says "mechanistic simulation, not clinic records."
-- Dose feature: the generator now writes the current weekly dose when `recent_dose_change` fires. The committed `wesendrift-v1.json` was exported before that change. Its `weekly_dose_mg` column is the visit-0 prescription. The evidence file says so. No replacement metrics were invented.
+- Dose feature: the generator now writes the current weekly dose when `recent_dose_change` fires, and the latent exposure follows that cumulative dose (a second change is not dropped). The committed `wesendrift-v1.json` was exported before that alignment. Its `weekly_dose_mg` column is the visit-0 prescription from the older generator. No replacement metrics were invented.
 
 The generator is a compact exposure and INR noise model tuned so mean TTR falls in the 31% to 38% band reported by Ethiopian hospital series. It is not a patient-level copy of those papers.
 

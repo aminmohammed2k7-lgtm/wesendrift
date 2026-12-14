@@ -60,6 +60,8 @@ async function audit(browser, width, height) {
   await page.getByRole("heading", { name: "Deployment path" }).waitFor();
   await page.getByText("30 further label permutations").waitFor();
   await page.getByText("What is validated").waitFor();
+  await page.getByRole("heading", { name: "What would have to be true before a clinic uses the score" }).waitFor();
+  await page.getByText("This is a plan, not a result.").waitFor();
   await page.getByRole("tab", { name: "Chart" }).click();
   await page.getByRole("button", { name: "Valve + rifampicin + gomen" }).click();
   await page.getByText("0.60 cut").waitFor();
@@ -70,6 +72,10 @@ async function audit(browser, width, height) {
   await page.getByRole("button", { name: "Bleeding red flag" }).click();
   await page.getByRole("alert").waitFor();
   await page.getByText("gap over 45 days").waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Valve + rifampicin + gomen" }).click();
+  await page.locator('input[type="number"]').first().fill("31");
+  await page.getByText("This chart has been edited. It is no longer one of the four examples.").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Valve + rifampicin + gomen" }).getAttribute("aria-pressed"), "false");
   await page.getByRole("button", { name: "Amharic" }).click();
   await page.getByRole("tab", { name: "ቻርት" }).waitFor();
   await page.waitForFunction(() => document.documentElement.lang === "am");
@@ -93,6 +99,10 @@ async function audit(browser, width, height) {
   }
   await page.getByRole("heading", { level: 1 }).waitFor();
   await page.getByRole("tab", { name: "Yellow book" }).click();
+  const code = `AM-${width}`;
+  await page.getByLabel("Clinic code, stored only on this device").fill(code);
+  await page.getByRole("button", { name: "Pin this chart" }).click();
+  await page.getByRole("list", { name: "Local morning list" }).getByText(code, { exact: true }).waitFor();
   await page.getByRole("button", { name: "Erase local chart" }).click();
   await page.getByText("This deletes the chart saved on this device.").waitFor();
   await page.getByRole("button", { name: "Keep the chart" }).click();

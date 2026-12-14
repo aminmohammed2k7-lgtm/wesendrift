@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from ml.features import FEATURE_NAMES
-from ml.simulate_ethiopian_cohort import N_PATIENTS, rosendaal_ttr, simulate
+from ml.simulate_ethiopian_cohort import N_PATIENTS, exposure_from_weekly_dose, rosendaal_ttr, simulate
 from ml.treeshap import ensemble_predict, ensemble_shap
 from ml.venn_abers import fit_ivap, predict_ivap
 
@@ -27,6 +27,17 @@ def test_weekly_dose_moves_when_the_regimen_changes():
     if len(unchanged):
         for _, grp in unchanged.groupby("patient_id"):
             assert grp["weekly_dose_mg"].nunique() == 1
+
+
+def test_exposure_follows_the_cumulative_dose_not_the_latest_factor():
+    clearance = 0.9
+    baseline = exposure_from_weekly_dose(40.0, clearance)
+    once = exposure_from_weekly_dose(40.0 * 0.75, clearance)
+    twice = exposure_from_weekly_dose(40.0 * 0.75 * 1.30, clearance)
+    latest_factor_only = baseline * 1.30
+    assert once < baseline
+    assert twice == once * 1.30
+    assert abs(twice - latest_factor_only) > 0.05
 
 
 def test_default_cohort_size_constant():

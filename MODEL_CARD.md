@@ -20,6 +20,8 @@ Intended user: a clinician or anticoagulation nurse in an Ethiopian rheumatic-he
 
 The priority band orders redraws. It does not choose a dose. A 0.60 cut on the high-INR head is not a rule-out: sensitivity on the committed simulator test split is 0.408 at 0.60, 0.731 at 0.35, and 0.748 at 0.25.
 
+A clinic should not adopt the score until the checks in [VALIDATION.md](VALIDATION.md) are actually run. That file is a plan. It is not a result. The failed eICU transfer (out-of-range AUROC 0.434) remains a result.
+
 Age 60 or older (AUROC 0.656, ECE 0.094) and gaps over 45 days (AUROC 0.665, ECE 0.069) are weaker slices. A Platt map fit on the calibration patients lowers those test ECEs to 0.040 and 0.044 without changing AUROC. The browser does not apply that map. TreeSHAP explains the score that is shown. The card quotes the slice from `public/models/evidence-v1.json` when the chart matches it.
 
 ## Model B
@@ -60,7 +62,7 @@ The single 0.533 draw sits above 0.50. The mean of the further permutations does
 
 The MLP is better at the fused label. It is not the deployed triage model. Directional AUROCs (0.880 low, 0.896 high) are the scores the two heads were trained for.
 
-The generator now updates `weekly_dose_mg` when `recent_dose_change` is set. The committed JSON was fit before that change, so the dose feature in that file is the visit-0 prescription. A refit was not run here, because the IWPC and eICU files are not in git and inventing a replacement Model A would be a new metric.
+The generator now updates `weekly_dose_mg` when `recent_dose_change` is set, and the INR exposure follows that cumulative dose rather than only the latest factor. The committed JSON was fit before that alignment, so the dose feature in that file is still the visit-0 prescription from the older generator. A refit was not run here, because the IWPC and eICU files are not in git and inventing a replacement Model A or a new simulator AUROC would be a new, unearned metric.
 
 ## Fairness
 

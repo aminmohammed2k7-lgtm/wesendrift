@@ -31,6 +31,10 @@ Do use the priority band. A red-flag symptom skips the model and asks for hospit
 
 When the chart is age 60 or older, or the gap is over 45 days, the result card quotes that slice from [public/models/evidence-v1.json](public/models/evidence-v1.json). Those slices are weaker (AUROC 0.656 and 0.665). The rule check should lead. A Platt map lowers those test ECEs and is reported only. It is not applied in the browser, so TreeSHAP still matches the score.
 
+## Before a clinic uses the score
+
+[VALIDATION.md](VALIDATION.md) is the bar a later chart review would have to clear. It is a plan, not a result. The failed eICU transfer stays a result. The Evidence tab repeats the same sentences. The yellow book can pin several charts on the device and sort a red flag first. That list is a local queue, not a dose list, and it is not a substitute for the chart review.
+
 ## Validated claims
 
 | Claim | Status |
@@ -41,7 +45,7 @@ When the chart is age 60 or older, or the gap is over 45 days, the result card q
 | Model B drift probabilities | Simulator only. Not validated on Ethiopian charts. |
 | eICU out-of-range AUROC 0.434 | Failed US intensive-care transfer. Shown, not hidden. |
 | Amharic interface | No named clinician review. One known root error (laboratory vs sweat) was corrected. |
-| Shipped `weekly_dose_mg` | Visit-0 prescription. The generator now moves the dose when a change is recorded. The JSON was not refit. |
+| Shipped `weekly_dose_mg` | The generator now keeps the recorded dose and the INR exposure on the same cumulative dose, including a second change. The shipped JSON was fit before that alignment. No new AUROC was computed for the fix. |
 
 ## Judge quick start
 
@@ -144,6 +148,7 @@ npm run build
 
 ## Governance
 
+- [VALIDATION.md](VALIDATION.md)
 - [MODEL_CARD.md](MODEL_CARD.md)
 - [DATA_CARD.md](DATA_CARD.md)
 - [NOTICE](NOTICE)
@@ -167,6 +172,6 @@ A screen walkthrough of the five judge steps is at [public/judge-walkthrough.web
 - Model A is the clinical-only model (AUROC 0.748). The with-dose AUROC of 1.0 is a leakage ceiling.
 - eICU demo out-of-range AUROC is 0.434. That is a failed transfer, kept in the evidence tab.
 - Analyzed IWPC rows are 5,996 of 6,037 with a dose. Model A sensitivity at 0.60 is 20.4%. Black or African American ECE on that clinical-only model is 0.131, about 3.2 times the White ECE of 0.041. Asian ECE on the same split is 0.134.
-- The generator now writes the current weekly dose when `recent_dose_change` fires. The committed `wesendrift-v1.json` was fit before that change, so its `weekly_dose_mg` feature is the visit-0 prescription. The Evidence tab says so. A full retrain needs the gitignored IWPC and eICU files and was not invented here.
+- The generator now keeps `weekly_dose_mg` and the INR exposure on the same cumulative dose, including a second change. An earlier generator step multiplied only the latest dose factor onto the visit-0 exposure, so those two could disagree. The committed `wesendrift-v1.json` was fit before that alignment. The Evidence tab says so. No replacement AUROC was invented. A full retrain still needs the gitignored IWPC and eICU files.
 - Full retraining is not in CI because the IWPC file and the eICU extracts cannot be committed. CI checks the committed evidence file, Python unit checks, TypeScript parity, lint, typecheck, a Playwright smoke test, and the production build.
 

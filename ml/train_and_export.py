@@ -505,6 +505,7 @@ def train_once():
                     "stdAuroc": float(null_arr.std(ddof=1)) if null_arr.size > 1 else None,
                     "minAuroc": float(null_arr.min()) if null_arr.size else None,
                     "maxAuroc": float(null_arr.max()) if null_arr.size else None,
+                    "note": "auroc is one permutation on the committed fit. meanAuroc is further label permutations on that same split. The single draw can sit above 0.50. The mean does not.",
                 },
             },
             "conformal": {
@@ -549,6 +550,18 @@ def gate_report(evidence):
     add("no_patient_overlap", evidence["splits"]["patientOverlap"] == 0, "splits are disjoint")
     null = b["baselines"]["shuffledLabelNull"]["auroc"]
     add("shuffled_null", null is not None and 0.45 <= null <= 0.55, f"null AUROC {null}")
+    many = b["baselines"]["shuffledLabelNull"]
+    mean = many.get("meanAuroc")
+    sd = many.get("stdAuroc")
+    seeds = int(many.get("permutationSeeds") or 0)
+    if mean is None or sd is None or seeds < 20:
+        add("shuffled_null_multiseed", False, "multi-seed null was not computed")
+    else:
+        add(
+            "shuffled_null_multiseed",
+            0.47 <= float(mean) <= 0.53 and float(sd) < 0.05,
+            f"{seeds} permutations mean AUROC {float(mean):.4f} sd {float(sd):.4f}",
+        )
     add("treeshap_additivity", b["treeShapMaxAbsError"] < 1e-6, f"max abs error {b['treeShapMaxAbsError']}")
     cov = b["conformal"]["empiricalCoverage"]
     add("conformal_coverage", 0.85 <= cov <= 0.97, f"coverage {cov:.4f}")

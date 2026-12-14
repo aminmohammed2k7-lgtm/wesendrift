@@ -4,6 +4,7 @@ import test from "node:test";
 import { demoCases, RED_FLAGS } from "./cases.ts";
 import { assessForm, boundedNumber, clampInt, rawFromChart, validIsoDate } from "./validate.ts";
 import { readingLimits } from "./limits.ts";
+import { sortPins } from "./roster.ts";
 import { formatEthiopian, gregorianToEthiopian } from "./calendar.ts";
 import { copy } from "./i18n.ts";
 import {
@@ -44,6 +45,18 @@ const fixtures = JSON.parse(readFileSync(new URL("../../shared/golden_fixtures.j
 const evidence = JSON.parse(readFileSync(new URL("../../public/models/evidence-v1.json", import.meta.url), "utf8")) as {
   demoCases: Array<{ id: string; features: number[]; conformalSet: string[]; pLow: number; pHigh: number }>;
 };
+
+test("morning list ranks a red flag ahead of the other presets", () => {
+  const pins = demoCases.map((item, index) => ({
+    id: item.id,
+    label: String.fromCharCode(90 - index),
+    savedAt: "2026-12-13T00:00:00.000Z",
+    chart: item.input,
+  }));
+  const ordered = sortPins(pins, bundle);
+  assert.equal(ordered[0].id, "red-flag-bleed");
+  assert.notEqual(ordered[ordered.length - 1].id, "red-flag-bleed");
+});
 
 test("rosendaal handles a flat in-range pair and a fully out pair", () => {
   const inside = rosendaalTtr(

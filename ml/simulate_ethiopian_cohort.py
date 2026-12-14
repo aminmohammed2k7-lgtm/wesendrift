@@ -71,6 +71,16 @@ def _inr_from_exposure(exposure: float, rng: np.random.Generator) -> float:
     return float(np.clip(mean + rng.normal(0.0, 0.28), 1.0, 8.5))
 
 
+def exposure_from_weekly_dose(current_dose: float, clearance: float, dose_scale: float = 70.0) -> float:
+    """Map the recorded weekly dose back to latent exposure.
+
+    A dose change updates `current_dose` by the full factor, including a second
+    change. Exposure has to follow that cumulative dose. Multiplying only the
+    latest factor onto the visit-0 exposure disagrees with `weekly_dose_mg`.
+    """
+    return float(current_dose) / (float(clearance) * float(dose_scale))
+
+
 def _ideal_exposure(target_mid: float) -> float:
     lo, hi = 0.05, 4.0
     ec50 = 0.92
@@ -106,11 +116,11 @@ def simulate(n_patients: int = N_PATIENTS, n_visits: int = N_VISITS, seed: int =
         clearance *= 0.985 ** max(0.0, age - 40.0)
         ideal_e = _ideal_exposure(mid)
         early = 1.15 if months < 12 else 1.0
-        exposure_base = ideal_e * 0.82 * float(np.exp(rng.normal(0.0, 0.30 * early)))
         dose_scale = 70.0
-        current_dose = float(np.clip(exposure_base * clearance * dose_scale, 7.0, 90.0))
-        exposure_base = current_dose / (clearance * dose_scale)
-        history_inr = [_inr_from_exposure(exposure_base, rng)]
+        current_dose = float(
+            np.clip(ideal_e * 0.82 * float(np.exp(rng.normal(0.0, 0.30 * early))) * clearance * dose_scale, 7.0, 90.0)
+        )
+        history_inr = [_inr_from_exposure(exposure_from_weekly_dose(current_dose, clearance, dose_scale), rng)]
         history_day = [0.0]
         for v in range(n_visits):
             if rural:
@@ -126,10 +136,9 @@ def simulate(n_patients: int = N_PATIENTS, n_visits: int = N_VISITS, seed: int =
             herbal = int(rng.random() < 0.18)
             illness = int(rng.random() < 0.10)
             dose_change = int(rng.random() < 0.12)
-            dose_factor = 1.0
             if dose_change:
-                dose_factor = 0.75 if rng.random() < 0.5 else 1.30
-                current_dose = float(np.clip(current_dose * dose_factor, 7.0, 90.0))
+                factor = 0.75 if rng.random() < 0.5 else 1.30
+                current_dose = float(np.clip(current_dose * factor, 7.0, 90.0))
             prev = history_inr[-1]
             if len(history_inr) >= 2:
                 slope = (history_inr[-1] - history_inr[-2]) / max(history_day[-1] - history_day[-2], 1.0) * 30.0
@@ -140,7 +149,7 @@ def simulate(n_patients: int = N_PATIENTS, n_visits: int = N_VISITS, seed: int =
             in_range_flags = [1.0 if low <= x <= high else 0.0 for x in history_inr]
             dist = (prev - mid) / (0.5 * (high - low))
             adherence = max(0.35, 1.0 - 0.12 * missed)
-            exposure = exposure_base * dose_factor * adherence
+            exposure = exposure_from_weekly_dose(current_dose, clearance, dose_scale) * adherence
             exposure *= 0.55 if rif else 1.0
             exposure *= 1.55 if inhib else 1.0
             exposure *= 1.12 if nsaid else 1.0

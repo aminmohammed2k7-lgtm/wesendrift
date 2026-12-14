@@ -1151,6 +1151,43 @@ td {
     margin: 2px 0 0;
     line-height: 1.3;
   }
+
+  .wd-am .top,
+  .wd-am .safety,
+  .wd-am .kpi-note {
+    line-height: 1.35;
+  }
+}
+
+@media (max-width: 359px) {
+  .tag {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .safety {
+    padding: 4px 8px;
+    font-size: 0.78rem;
+  }
+
+  .reds {
+    padding: 6px;
+  }
+
+  .red-grid .check {
+    font-size: 0.74rem;
+    line-height: 1.2;
+    min-height: 28px;
+  }
+
+  .case-detail {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
 }
 
 @media (max-width: 480px) {

@@ -143,6 +143,7 @@ test("clinic presets, early evidence, Amharic, and red flag stay quiet", async (
     await waitForServer(child, log);
     await audit(browser, 1280, 800);
     await audit(browser, 360, 740);
+    await audit(browser, 320, 740);
   } finally {
     await browser.close();
     child.kill("SIGTERM");

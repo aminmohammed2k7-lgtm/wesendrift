@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { demoCases, RED_FLAGS } from "./cases.ts";
-import { assessForm, boundedNumber, rawFromChart, validIsoDate } from "./validate.ts";
+import { assessForm, boundedNumber, clampInt, rawFromChart, validIsoDate } from "./validate.ts";
 import { readingLimits } from "./limits.ts";
 import { formatEthiopian, gregorianToEthiopian } from "./calendar.ts";
 import { copy } from "./i18n.ts";
@@ -238,6 +238,12 @@ test("amharic covers the four tabs and the same keys as english", () => {
   assert.match(copy.am.fairTitle, /[\u1200-\u137F]/);
   assert.match(copy.am.nullTail, /0\.50/);
   assert.equal(copy.en.modelBOnly, "Model B is trained only on the mechanistic simulator.");
+  assert.equal(copy.en.gateShap, "TreeSHAP additivity");
+  assert.notEqual(copy.am.gateNullMany, copy.en.gateNullMany);
+  assert.match(copy.en.gateFile, /training script record/);
+  assert.match(copy.am.daysGap, /ሙከራ/);
+  assert.doesNotMatch(copy.am.daysGap, /ስንኳስ/);
+  assert.match(copy.en.daysGap, /same day through 120 days/);
 });
 
 test("empty and out of range chart fields do not become zeros", () => {
@@ -265,6 +271,10 @@ test("empty and out of range chart fields do not become zeros", () => {
   assert.equal(boundedNumber("40", 1, 110).ok, true);
   assert.equal(validIsoDate("2026-02-31"), false);
   assert.equal(validIsoDate("2026-02-03"), true);
+  assert.equal(clampInt(3.6, 0, 120), 4);
+  assert.equal(clampInt(-2, 0, 120), 0);
+  assert.equal(clampInt(400, 0, 120), 120);
+  assert.equal(clampInt(Number.NaN, 0, 120), 0);
 });
 
 test("weak slices show on the card and a red flag clears them", () => {

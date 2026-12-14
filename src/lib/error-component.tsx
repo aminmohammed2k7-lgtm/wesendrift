@@ -16,7 +16,7 @@ export function AppErrorComponent({ error }: ErrorComponentProps) {
       <p lang="am">ችግር ተፈጥሯል። ገጹን እንደገና ይጫኑ።</p>
       <p className="muted">{errorMessage(error)}</p>
       <button type="button" onClick={() => window.location.reload()}>
-        Reload
+        Reload <span lang="am">እንደገና ጫን</span>
       </button>
     </main>
   );

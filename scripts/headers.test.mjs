@@ -19,4 +19,7 @@ test("live headers stay strict and do not allow the grok script host", () => {
   assert.equal(value("X-Content-Type-Options"), "nosniff");
   assert.equal(value("Referrer-Policy"), "no-referrer");
   assert.equal(value("X-DNS-Prefetch-Control"), "off");
+  assert.equal(value("X-Permitted-Cross-Domain-Policies"), "none");
+  assert.match(value("Permissions-Policy"), /camera=\(\)/);
+  assert.match(value("Permissions-Policy"), /microphone=\(\)/);
 });

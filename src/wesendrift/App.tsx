@@ -17,7 +17,7 @@ import {
 import { copy, type Copy, type Lang } from "./i18n.ts";
 import { AGE_SLICE, GAP_SLICE, readingLimits } from "./limits.ts";
 import { csvCell, exportJson, loadChart, parseImport, saveChart, wipeChart } from "./storage.ts";
-import { assessForm, rawFromChart, type FormRaw } from "./validate.ts";
+import { assessForm, clampInt, rawFromChart, type FormRaw } from "./validate.ts";
 
 type Metric = {
   n?: number;
@@ -133,7 +133,7 @@ function shiftGap(input: ChartInput, days: number): ChartInput {
   const series = [...input.inrs].sort((a, b) => a.date.localeCompare(b.date));
   const last = series[series.length - 1];
   if (!last) return input;
-  return { ...input, asOf: addDays(last.date, Math.max(0, Math.round(days))) };
+  return { ...input, asOf: addDays(last.date, clampInt(days, 0, 120)) };
 }
 
 function dualDate(iso: string, lang: Lang): string {
@@ -229,6 +229,10 @@ export function WesenApp() {
   const userEdited = useRef(false);
   const announceSave = useRef(false);
 
+  function setGapDays(days: number) {
+    setWhatDays(clampInt(days, 0, 120));
+  }
+
   useEffect(() => {
     document.documentElement.lang = lang === "am" ? "am" : "en";
   }, [lang]);
@@ -286,7 +290,7 @@ export function WesenApp() {
           setRaw(rawFromChart(saved));
           if (last) {
             const ms = Date.parse(saved.asOf) - Date.parse(last.date);
-            if (Number.isFinite(ms)) setWhatDays(Math.max(0, Math.round(ms / 86400000)));
+            if (Number.isFinite(ms)) setGapDays(ms / 86400000);
           }
         }
       })
@@ -369,7 +373,7 @@ export function WesenApp() {
     const last = ordered[ordered.length - 1];
     if (last) {
       const ms = Date.parse(item.input.asOf) - Date.parse(last.date);
-      if (Number.isFinite(ms)) setWhatDays(Math.max(0, Math.round(ms / 86400000)));
+      if (Number.isFinite(ms)) setGapDays(ms / 86400000);
     }
     setTab("chart");
   }
@@ -525,7 +529,7 @@ export function WesenApp() {
               <ResultView t={t} lang={lang} result={result} age={scored?.age ?? chart.age} evidence={evidence} />
             ) : null}
             {!scored ? <p className="field-err" role="status">{t.scoreHeld}</p> : null}
-            {scored && !bundle && !loadFailed ? <LoadingPanel label={t.loading} /> : null}
+            {scored && !bundle && !loadFailed ? <LoadingPanel label={t.loading} busy /> : null}
             {loadFailed && !result ? (
               <p className="field-err" role="alert">
                 {t.loadErr}{" "}
@@ -800,7 +804,13 @@ export function WesenApp() {
               <Check label={t.herbal} checked={whatHerbal} onChange={setWhatHerbal} />
               <label>
                 {t.daysGap}: {whatDays}
-                <input type="range" min={7} max={120} value={whatDays} onChange={(e) => setWhatDays(Number(e.target.value))} />
+                <input
+                  type="range"
+                  min={0}
+                  max={120}
+                  value={whatDays}
+                  onChange={(e) => setGapDays(Number(e.target.value))}
+                />
               </label>
               <div className="compare">
                 <div>
@@ -815,8 +825,9 @@ export function WesenApp() {
             </section>
           ) : (
             <LoadingPanel
-              label={loadFailed ? t.loadErr : !bundle ? t.loading : t.whatNeed}
+              label={loadFailed ? t.loadErr : !bundle ? t.loading : !scored ? t.whatNeed : t.noInr}
               failed={loadFailed}
+              busy={!bundle && !loadFailed}
               retryLabel={t.retry}
               onRetry={() => setLoadTick((tick) => tick + 1)}
             />
@@ -1059,28 +1070,30 @@ function Waterfall({ rows, label }: { rows: { name: string; value: number }[]; l
 function LoadingPanel({
   label,
   failed = false,
+  busy = false,
   retryLabel,
   onRetry,
 }: {
   label: string;
   failed?: boolean;
+  busy?: boolean;
   retryLabel?: string;
   onRetry?: () => void;
 }) {
   return (
-    <section className="panel skeleton" role="status" aria-busy={failed ? undefined : true}>
+    <section className="panel skeleton" role={failed ? "alert" : "status"} aria-busy={busy ? true : undefined}>
       <p>{label}</p>
       {failed && onRetry ? (
         <button type="button" onClick={onRetry}>
           {retryLabel}
         </button>
-      ) : (
+      ) : busy ? (
         <>
           <div className="sk-line" />
           <div className="sk-line short" />
           <div className="sk-line" />
         </>
-      )}
+      ) : null}
     </section>
   );
 }
@@ -1110,6 +1123,19 @@ function sliceLabel(id: string, t: Copy): string {
   return id;
 }
 
+function gateLabel(name: string, t: Copy): string {
+  if (name === "simulator_ttr_band") return t.gateTtr;
+  if (name === "no_patient_overlap") return t.gateOverlap;
+  if (name === "shuffled_null") return t.gateNull;
+  if (name === "treeshap_additivity") return t.gateShap;
+  if (name === "conformal_coverage") return t.gateCover;
+  if (name === "low_auroc_floor") return t.gateLow;
+  if (name === "high_auroc_floor") return t.gateHigh;
+  if (name === "oor_ece") return t.gateEce;
+  if (name === "shuffled_null_multiseed") return t.gateNullMany;
+  return name;
+}
+
 function raceLabel(race: string, t: Copy): string {
   if (race === "Black or African American") return t.ancestryBlack;
   if (race === "White") return t.ancestryWhite;
@@ -1132,7 +1158,7 @@ function EvidencePanel({
   onRetry: () => void;
 }) {
   if (!evidence) {
-    return <LoadingPanel label={failed ? t.loadErr : t.evidenceLoading} failed={failed} retryLabel={t.retry} onRetry={onRetry} />;
+    return <LoadingPanel label={failed ? t.loadErr : t.evidenceLoading} failed={failed} busy={!failed} retryLabel={t.retry} onRetry={onRetry} />;
   }
   const b = evidence.modelB;
   const rows: { name: string; auroc: number | null; prAuc?: number | null; brier?: number; ece?: number | null }[] = [
@@ -1295,11 +1321,11 @@ function EvidencePanel({
         </p>
       ) : null}
       <h3>{t.gatesTitle}</h3>
-      {lang === "am" ? <p className="muted">{t.gateFile}</p> : null}
+      <p className="muted">{t.gateFile}</p>
       <ul>
         {evidence.gates.map((gate) => (
           <li key={gate.name}>
-            {gate.passed ? t.gatePass : t.gateFail} {gate.name}: {gate.detail}
+            {gate.passed ? t.gatePass : t.gateFail} {gateLabel(gate.name, t)}: {gate.detail}
           </li>
         ))}
       </ul>
@@ -1418,7 +1444,9 @@ function Book({
             type="file"
             accept="application/json"
             onChange={async (event) => {
-              const file = event.target.files?.[0];
+              const input = event.currentTarget;
+              const file = input.files?.[0];
+              input.value = "";
               if (!file) return;
               onImport(await file.text());
             }}

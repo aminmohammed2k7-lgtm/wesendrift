@@ -64,6 +64,11 @@ export function boundedNumber(
   return { ok: true, value };
 }
 
+export function clampInt(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
 export function validIsoDate(raw: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
   const [year, month, day] = raw.split("-").map(Number);

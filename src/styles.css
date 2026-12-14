@@ -370,6 +370,22 @@ button:disabled {
   cursor: not-allowed;
 }
 
+input[type="range"] {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--teal);
+  min-height: 44px;
+}
+
+input[type="range"]:hover,
+input[type="range"]:disabled,
+input[type="range"]:disabled:hover {
+  border: 0;
+  background: transparent;
+}
+
 .check {
   display: flex;
   gap: 8px;
@@ -588,7 +604,10 @@ button:disabled {
 .log-head button:hover,
 .row-actions button:hover,
 .status-line button:hover,
-.remove-inr:hover {
+.remove-inr:hover,
+.field-err button:hover,
+.skeleton button:hover,
+.error-shell button:hover {
   background: #f5ece0;
   border-color: var(--border-control);
 }
@@ -607,7 +626,10 @@ button:disabled {
 .log-head button:active:not(:disabled),
 .row-actions button:active:not(:disabled),
 .status-line button:active:not(:disabled),
-.remove-inr:active:not(:disabled) {
+.remove-inr:active:not(:disabled),
+.field-err button:active:not(:disabled),
+.skeleton button:active:not(:disabled),
+.error-shell button:active:not(:disabled) {
   transform: translateY(1px);
 }
 
@@ -691,6 +713,19 @@ button:disabled:hover,
   width: 62%;
 }
 
+.field-err button,
+.skeleton button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  min-height: 44px;
+  border: 1px solid var(--border-control);
+  background: var(--card);
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;
@@ -752,8 +787,10 @@ td {
   font-size: 0.85rem;
 }
 
-.file:hover {
+.file:hover,
+.file:focus-within {
   background: #f5ece0;
+  border-color: var(--teal);
 }
 
 .danger {
@@ -791,8 +828,9 @@ td {
   padding: 8px 16px;
 }
 
-.error-shell button:hover {
-  background: #f5ece0;
+.error-shell button:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
 }
 
 .eyebrow {
@@ -890,7 +928,10 @@ td {
   .log-head button:active:not(:disabled),
   .row-actions button:active:not(:disabled),
   .status-line button:active:not(:disabled),
-  .remove-inr:active:not(:disabled) {
+  .remove-inr:active:not(:disabled),
+  .field-err button:active:not(:disabled),
+  .skeleton button:active:not(:disabled),
+  .error-shell button:active:not(:disabled) {
     transform: none;
   }
 }

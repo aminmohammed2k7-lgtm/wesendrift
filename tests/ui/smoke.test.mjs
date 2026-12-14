@@ -65,6 +65,8 @@ async function audit(browser, width, height) {
   await page.getByRole("tab", { name: "Chart" }).click();
   await page.getByRole("button", { name: "Valve + rifampicin + gomen" }).click();
   await page.getByText("0.60 cut").waitFor();
+  await page.getByText("This chart's Rosendaal TTR").waitFor();
+  await page.getByText("Published Ethiopian hospital mean TTR is 34.5%").waitFor();
   await page.getByRole("button", { name: "AF + inhibitor + fever" }).click();
   await page.getByText("Age 60 or older").waitFor();
   await page.getByRole("button", { name: "Valve, opposing drugs, 68-day gap" }).click();
@@ -106,6 +108,15 @@ async function audit(browser, width, height) {
     const score = await page.locator(".layout .result").boundingBox();
     assert.ok(emergency && score && emergency.y < score.y, "emergency symptoms should sit above the score on a phone");
     assert.ok(emergency.y < 780, `emergency symptoms were ${emergency.y}px down`);
+    const stick = await page.locator(".action-stick").boundingBox();
+    const checks = await page.locator("#emergency .check").all();
+    let cleared = 0;
+    for (const check of checks) {
+      const box = await check.boundingBox();
+      if (box && stick && box.y + box.height <= stick.y + 1) cleared += 1;
+    }
+    assert.ok(stick && cleared >= 7, `only ${cleared} symptom checkboxes cleared the bottom bar`);
+    assert.equal(await page.locator(".action-stick a").getAttribute("tabindex"), "-1");
     await page.locator(".action-stick").waitFor();
   }
   const inrBox = await page.getByRole("heading", { name: "INR log" }).boundingBox();

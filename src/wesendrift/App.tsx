@@ -181,8 +181,9 @@ function TtrBlock({ t, lang, report }: { t: Copy; lang: Lang; report: ReturnType
   const pctText = report.ttr === null ? "" : `${(report.ttr * 100).toFixed(0)}%`;
   return (
     <div className="ttr-block">
+      <p className="ttr-context">{t.ethiopiaTtr}</p>
       {report.ttr !== null ? (
-        <p className="ttr">
+        <p className="muted">
           {t.ttrHist} ({span}): {pctText}.
         </p>
       ) : report.excludedGaps > 0 ? (
@@ -201,7 +202,6 @@ function TtrBlock({ t, lang, report }: { t: Copy; lang: Lang; report: ReturnType
           {report.excludedGaps} {t.ttrExcludedMany}
         </p>
       ) : null}
-      <p className="muted">{t.ethiopiaTtr}</p>
     </div>
   );
 }
@@ -426,7 +426,7 @@ export function WesenApp() {
           </div>
         </div>
         <div className="top-actions">
-          <p className={`pill ${online ? "pill-on" : "pill-off"}`}>{online ? t.online : t.offlineNow}</p>
+          <p className={`pill ${online ? "pill-on sr-only" : "pill-off"}`}>{online ? t.online : t.offlineNow}</p>
           <p className="pill pill-warn">{t.nonDosing}</p>
           <div className="lang" role="group" aria-label={t.langGroup}>
             <button type="button" lang="en" className={lang === "en" ? "on" : ""} aria-pressed={lang === "en"} aria-label="English" onClick={() => setLang("en")}>
@@ -539,17 +539,19 @@ export function WesenApp() {
           <fieldset className="panel reds" id="emergency" tabIndex={-1}>
             <legend>{t.redTitle}</legend>
             <p>{t.redHint}</p>
-            {RED_FLAGS.map((flag) => (
-              <Check
-                key={flag.id}
-                label={lang === "am" ? flag.am : flag.en}
-                checked={chart.redFlags.includes(flag.id)}
-                onChange={(on) => {
-                  const redFlags = on ? [...chart.redFlags, flag.id] : chart.redFlags.filter((id) => id !== flag.id);
-                  patch({ redFlags });
-                }}
-              />
-            ))}
+            <div className="red-grid">
+              {RED_FLAGS.map((flag) => (
+                <Check
+                  key={flag.id}
+                  label={lang === "am" ? flag.am : flag.en}
+                  checked={chart.redFlags.includes(flag.id)}
+                  onChange={(on) => {
+                    const redFlags = on ? [...chart.redFlags, flag.id] : chart.redFlags.filter((id) => id !== flag.id);
+                    patch({ redFlags });
+                  }}
+                />
+              ))}
+            </div>
           </fieldset>
           <section className="panel result">
             <RuleCard t={t} codes={codes} alert={!result && codes.includes("emergency")} />
@@ -795,7 +797,9 @@ export function WesenApp() {
                 <strong>{result ? priorityCopy(t, result).title : t.scoreHeld}</strong>
                 {result ? <span> {t.stickDose}</span> : null}
               </p>
-              <a href="#emergency">{t.redTitle}</a>
+              <a href="#emergency" tabIndex={-1}>
+                {t.redTitle}
+              </a>
             </div>
           ) : null}
         </div>

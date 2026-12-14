@@ -36,7 +36,7 @@ The table in Held-out metrics is the simulator test split in [public/models/evid
 
 A clinician or anticoagulation nurse uses this page on the clinic device to order the next INR redraw. The chart stays in IndexedDB. One online visit can cache the model file. There is no dosing server and no account.
 
-On a phone, emergency symptoms are the first block on the chart, above the score. A bar at the bottom repeats that priority and says not to change the weekly dose. The bar is a reminder of the card already on screen. It is not a second model and it does not edit the prescription.
+On a phone, the citation line stays above the chart, then the example cases and the tabs, so emergency symptoms can start on the first screen. The four example buttons use two columns. The INR log sits above age and body size. The three summary cards and the longer citation note follow the chart. A bar at the bottom repeats the priority and says not to change the weekly dose. The bar is a reminder of the card already on screen. It is not a second model and it does not edit the prescription. The two drift probabilities on the card are labeled as the simulator, not an Ethiopian chart result.
 
 Do use the priority band. A red-flag symptom skips the model and asks for hospital care today. Do not start, change, or stop warfarin from this screen. Do not treat the simulator as an Ethiopian hospital cohort. Do not treat the eICU result as proof the model travels. Do not use a 0.60 bleed probability as a rule-out: on the committed simulator test split that cut caught 40.8% of high-INR labels, while 0.25 caught 74.8%.
 

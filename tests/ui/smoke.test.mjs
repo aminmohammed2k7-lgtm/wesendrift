@@ -73,7 +73,7 @@ async function audit(browser, width, height) {
   await page.getByRole("alert").waitFor();
   await page.getByText("gap over 45 days").waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Valve + rifampicin + gomen" }).click();
-  await page.locator('input[type="number"]').first().fill("31");
+  await page.getByRole("spinbutton", { name: "Age (years)" }).fill("31");
   await page.getByText("This chart has been edited. It is no longer one of the four examples.").waitFor();
   assert.equal(await page.getByRole("button", { name: "Valve + rifampicin + gomen" }).getAttribute("aria-pressed"), "false");
   await page.getByRole("button", { name: "Amharic" }).click();
@@ -99,11 +99,18 @@ async function audit(browser, width, height) {
   }
   await page.getByRole("heading", { level: 1 }).waitFor();
   if (width < 500) {
+    const scope = page.locator("details.scope").first();
+    if ((await scope.getAttribute("open")) !== null) await scope.locator("summary").click();
+    await page.evaluate(() => window.scrollTo(0, 0));
     const emergency = await page.locator("#emergency").boundingBox();
     const score = await page.locator(".layout .result").boundingBox();
     assert.ok(emergency && score && emergency.y < score.y, "emergency symptoms should sit above the score on a phone");
+    assert.ok(emergency.y < 780, `emergency symptoms were ${emergency.y}px down`);
     await page.locator(".action-stick").waitFor();
   }
+  const inrBox = await page.getByRole("heading", { name: "INR log" }).boundingBox();
+  const ageBox = await page.getByRole("spinbutton", { name: "Age (years)" }).boundingBox();
+  assert.ok(inrBox && ageBox && inrBox.y < ageBox.y);
   await page.getByRole("tab", { name: "Yellow book" }).click();
   const code = `AM-${width}`;
   await page.getByLabel("Clinic code, stored only on this device").fill(code);

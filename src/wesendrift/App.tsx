@@ -439,6 +439,7 @@ export function WesenApp() {
         </div>
       </header>
 
+      <div className="flow">
       <p className="safety" role="note">
         {t.safetyBanner}
       </p>
@@ -461,16 +462,16 @@ export function WesenApp() {
           {activeCase === "saved" ? t.caseSaved : activeCase === "custom" ? t.caseCustom : lang === "am" ? demoCases.find((item) => item.id === activeCase)?.detailAm : demoCases.find((item) => item.id === activeCase)?.detailEn}
         </p>
       </section>
+      <p className="kpi-note">{t.kpiNote}</p>
       <section className="kpis" aria-label={t.kpiLabel}>
-        <p className="kpi-note">{t.kpiNote}</p>
         <div className="kpi-row">
           <article>
             <strong>{t.kpiTtr}</strong>
-            <span>{t.cited}</span>
+            <span className="kpi-repeat">{t.cited}</span>
           </article>
           <article>
             <strong>{t.kpiGap}</strong>
-            <span>{t.cited}</span>
+            <span className="kpi-repeat">{t.cited}</span>
           </article>
           <article>
             <strong>{t.kpiZero}</strong>
@@ -575,124 +576,6 @@ export function WesenApp() {
             }}
           >
             <h2>{t.patient}</h2>
-            <div className="grid2">
-              <label>
-                {t.age}
-                <input
-                  type="number"
-                  min={1}
-                  max={110}
-                  value={raw.age}
-                  aria-invalid={assessed.errors.age ? true : undefined}
-                  aria-describedby={assessed.errors.age ? "err-age" : undefined}
-                  onChange={(e) => editRaw((current) => ({ ...current, age: e.target.value }))}
-                />
-                {assessed.errors.age ? <small id="err-age" className="field-err">{assessed.errors.age}</small> : null}
-              </label>
-              <fieldset>
-                <legend>{t.sex}</legend>
-                <label className="check">
-                  <input type="radio" name="sex" checked={chart.female} onChange={() => patch({ female: true })} /> {t.female}
-                </label>
-                <label className="check">
-                  <input type="radio" name="sex" checked={!chart.female} onChange={() => patch({ female: false })} /> {t.male}
-                </label>
-              </fieldset>
-              <label>
-                {t.weight}
-                <input
-                  type="number"
-                  min={10}
-                  max={250}
-                  value={raw.weightKg}
-                  aria-invalid={assessed.errors.weightKg ? true : undefined}
-                  aria-describedby={assessed.errors.weightKg ? "err-weight" : undefined}
-                  onChange={(e) => editRaw((current) => ({ ...current, weightKg: e.target.value }))}
-                />
-                {assessed.errors.weightKg ? <small id="err-weight" className="field-err">{assessed.errors.weightKg}</small> : null}
-              </label>
-              <label>
-                {t.height}
-                <input
-                  type="number"
-                  min={50}
-                  max={240}
-                  value={raw.heightCm}
-                  aria-invalid={assessed.errors.heightCm ? true : undefined}
-                  aria-describedby={assessed.errors.heightCm ? "err-height" : undefined}
-                  onChange={(e) => editRaw((current) => ({ ...current, heightCm: e.target.value }))}
-                />
-                {assessed.errors.heightCm ? <small id="err-height" className="field-err">{assessed.errors.heightCm}</small> : null}
-              </label>
-              <label>
-                {t.months}
-                <input
-                  type="number"
-                  min={0}
-                  max={240}
-                  value={raw.monthsOnWarfarin}
-                  aria-invalid={assessed.errors.monthsOnWarfarin ? true : undefined}
-                  aria-describedby={assessed.errors.monthsOnWarfarin ? "err-months" : undefined}
-                  onChange={(e) => editRaw((current) => ({ ...current, monthsOnWarfarin: e.target.value }))}
-                />
-                {assessed.errors.monthsOnWarfarin ? <small id="err-months" className="field-err">{assessed.errors.monthsOnWarfarin}</small> : null}
-              </label>
-              <label>
-                {t.comorbid}
-                <input
-                  type="number"
-                  min={0}
-                  max={12}
-                  value={raw.comorbidityCount}
-                  aria-invalid={assessed.errors.comorbidityCount ? true : undefined}
-                  aria-describedby={assessed.errors.comorbidityCount ? "err-comorbid" : undefined}
-                  onChange={(e) => editRaw((current) => ({ ...current, comorbidityCount: e.target.value }))}
-                />
-                {assessed.errors.comorbidityCount ? <small id="err-comorbid" className="field-err">{assessed.errors.comorbidityCount}</small> : null}
-              </label>
-            </div>
-            <fieldset>
-              <legend>{t.targetLegend}</legend>
-              <label className="check">
-                <input type="radio" name="ind" checked={site === "mitral"} onChange={() => setSite("mitral")} /> {t.valve}
-              </label>
-              <label className="check">
-                <input type="radio" name="ind" checked={site === "aortic"} onChange={() => setSite("aortic")} /> {t.aortic}
-              </label>
-              <label className="check">
-                <input type="radio" name="ind" checked={site === "none"} onChange={() => setSite("none")} /> {t.af}
-              </label>
-            </fieldset>
-            <label>
-              <span id="dose-name">{t.dose}</span>
-              <input
-                id="weekly-dose"
-                type="number"
-                min={0}
-                max={150}
-                step={0.5}
-                value={raw.weeklyDoseMg}
-                aria-labelledby="dose-name"
-                aria-invalid={assessed.errors.weeklyDoseMg ? true : undefined}
-                aria-describedby={assessed.errors.weeklyDoseMg ? "dose-hint err-dose" : "dose-hint"}
-                onChange={(e) => editRaw((current) => ({ ...current, weeklyDoseMg: e.target.value }))}
-              />
-              <small id="dose-hint">{t.doseHint}</small>
-              {assessed.errors.weeklyDoseMg ? <small id="err-dose" className="field-err">{assessed.errors.weeklyDoseMg}</small> : null}
-            </label>
-            <label>
-              {t.asof}
-              <input
-                type="date"
-                value={raw.asOf}
-                aria-invalid={assessed.errors.asOf ? true : undefined}
-                aria-describedby={assessed.errors.asOf ? "err-asof" : undefined}
-                onChange={(e) => editRaw((current) => ({ ...current, asOf: e.target.value }))}
-              />
-              {assessed.errors.asOf ? <small id="err-asof" className="field-err">{assessed.errors.asOf}</small> : null}
-              <span className="eth-date">{validDateLabel(raw.asOf, lang)}</span>
-            </label>
-
             <div className="log-head">
               <h3>{t.inrLog}</h3>
               <button
@@ -787,6 +670,124 @@ export function WesenApp() {
               </select>
             </label>
 
+            <fieldset>
+              <legend>{t.targetLegend}</legend>
+              <label className="check">
+                <input type="radio" name="ind" checked={site === "mitral"} onChange={() => setSite("mitral")} /> {t.valve}
+              </label>
+              <label className="check">
+                <input type="radio" name="ind" checked={site === "aortic"} onChange={() => setSite("aortic")} /> {t.aortic}
+              </label>
+              <label className="check">
+                <input type="radio" name="ind" checked={site === "none"} onChange={() => setSite("none")} /> {t.af}
+              </label>
+            </fieldset>
+            <label>
+              <span id="dose-name">{t.dose}</span>
+              <input
+                id="weekly-dose"
+                type="number"
+                min={0}
+                max={150}
+                step={0.5}
+                value={raw.weeklyDoseMg}
+                aria-labelledby="dose-name"
+                aria-invalid={assessed.errors.weeklyDoseMg ? true : undefined}
+                aria-describedby={assessed.errors.weeklyDoseMg ? "dose-hint err-dose" : "dose-hint"}
+                onChange={(e) => editRaw((current) => ({ ...current, weeklyDoseMg: e.target.value }))}
+              />
+              <small id="dose-hint">{t.doseHint}</small>
+              {assessed.errors.weeklyDoseMg ? <small id="err-dose" className="field-err">{assessed.errors.weeklyDoseMg}</small> : null}
+            </label>
+            <label>
+              {t.asof}
+              <input
+                type="date"
+                value={raw.asOf}
+                aria-invalid={assessed.errors.asOf ? true : undefined}
+                aria-describedby={assessed.errors.asOf ? "err-asof" : undefined}
+                onChange={(e) => editRaw((current) => ({ ...current, asOf: e.target.value }))}
+              />
+              {assessed.errors.asOf ? <small id="err-asof" className="field-err">{assessed.errors.asOf}</small> : null}
+              <span className="eth-date">{validDateLabel(raw.asOf, lang)}</span>
+            </label>
+
+            <div className="grid2">
+              <label>
+                {t.age}
+                <input
+                  type="number"
+                  min={1}
+                  max={110}
+                  value={raw.age}
+                  aria-invalid={assessed.errors.age ? true : undefined}
+                  aria-describedby={assessed.errors.age ? "err-age" : undefined}
+                  onChange={(e) => editRaw((current) => ({ ...current, age: e.target.value }))}
+                />
+                {assessed.errors.age ? <small id="err-age" className="field-err">{assessed.errors.age}</small> : null}
+              </label>
+              <fieldset>
+                <legend>{t.sex}</legend>
+                <label className="check">
+                  <input type="radio" name="sex" checked={chart.female} onChange={() => patch({ female: true })} /> {t.female}
+                </label>
+                <label className="check">
+                  <input type="radio" name="sex" checked={!chart.female} onChange={() => patch({ female: false })} /> {t.male}
+                </label>
+              </fieldset>
+              <label>
+                {t.weight}
+                <input
+                  type="number"
+                  min={10}
+                  max={250}
+                  value={raw.weightKg}
+                  aria-invalid={assessed.errors.weightKg ? true : undefined}
+                  aria-describedby={assessed.errors.weightKg ? "err-weight" : undefined}
+                  onChange={(e) => editRaw((current) => ({ ...current, weightKg: e.target.value }))}
+                />
+                {assessed.errors.weightKg ? <small id="err-weight" className="field-err">{assessed.errors.weightKg}</small> : null}
+              </label>
+              <label>
+                {t.height}
+                <input
+                  type="number"
+                  min={50}
+                  max={240}
+                  value={raw.heightCm}
+                  aria-invalid={assessed.errors.heightCm ? true : undefined}
+                  aria-describedby={assessed.errors.heightCm ? "err-height" : undefined}
+                  onChange={(e) => editRaw((current) => ({ ...current, heightCm: e.target.value }))}
+                />
+                {assessed.errors.heightCm ? <small id="err-height" className="field-err">{assessed.errors.heightCm}</small> : null}
+              </label>
+              <label>
+                {t.months}
+                <input
+                  type="number"
+                  min={0}
+                  max={240}
+                  value={raw.monthsOnWarfarin}
+                  aria-invalid={assessed.errors.monthsOnWarfarin ? true : undefined}
+                  aria-describedby={assessed.errors.monthsOnWarfarin ? "err-months" : undefined}
+                  onChange={(e) => editRaw((current) => ({ ...current, monthsOnWarfarin: e.target.value }))}
+                />
+                {assessed.errors.monthsOnWarfarin ? <small id="err-months" className="field-err">{assessed.errors.monthsOnWarfarin}</small> : null}
+              </label>
+              <label>
+                {t.comorbid}
+                <input
+                  type="number"
+                  min={0}
+                  max={12}
+                  value={raw.comorbidityCount}
+                  aria-invalid={assessed.errors.comorbidityCount ? true : undefined}
+                  aria-describedby={assessed.errors.comorbidityCount ? "err-comorbid" : undefined}
+                  onChange={(e) => editRaw((current) => ({ ...current, comorbidityCount: e.target.value }))}
+                />
+                {assessed.errors.comorbidityCount ? <small id="err-comorbid" className="field-err">{assessed.errors.comorbidityCount}</small> : null}
+              </label>
+            </div>
           </form>
           {result || !scored ? (
             <div className={`action-stick banner-${result ? result.priority : "bad"}`} aria-hidden="true">
@@ -914,6 +915,7 @@ export function WesenApp() {
         </div>
       ) : null}
       </main>
+      </div>
       <footer className="foot">{t.brand}</footer>
     </div>
   );
@@ -1054,6 +1056,7 @@ function ResultView({
         <Meter title={t.clot} p={result.pLow} p0={result.p0Low} p1={result.p1Low} tone="clot" interval={t.interval} join={t.rangeJoin} />
         <Meter title={t.bleed} p={result.pHigh} p0={result.p0High} p1={result.p1High} tone="bleed" interval={t.interval} join={t.rangeJoin} />
       </div>
+      {!compact ? <p className="muted">{t.modelBOnly}</p> : null}
       <p className="set">
         <span>{t.conformal}</span>
         <strong>{result.conformalSet.map(stateName).join(" + ")}</strong>
@@ -1235,6 +1238,9 @@ function EvidencePanel({
       <h2>{t.evidence}</h2>
       <p>{t.evidenceLead}</p>
       <p>{t.disclosureLead}</p>
+      <p className="banner banner-bad">
+        {t.cannotTransport} {t.eicuOor} {num(evidence.eicuDemo.oor.auroc)}.
+      </p>
       <h3>{t.deployTitle}</h3>
       <ul className="deploy">
         <li>{t.deployWho}</li>
